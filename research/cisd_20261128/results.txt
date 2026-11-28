@@ -1,0 +1,20 @@
+TF 5m target old: median risk 8.1 pts
+  CISD    2025: n=  55 win  33% avg -0.32R CI [-0.62,-0.01] total -17R
+  CISD    2026: n=  38 win  37% avg -0.14R CI [-0.59,+0.31] total -5R
+  random  2025: n=  50 win  42% avg +0.07R CI [-0.29,+0.43] total +4R
+  random  2026: n=  43 win  37% avg -0.05R CI [-0.44,+0.33] total -2R
+TF 5m target 2r: median risk 8.1 pts
+  CISD    2025: n=  55 win  36% avg -0.16R CI [-0.48,+0.16] total -9R
+  CISD    2026: n=  38 win  32% avg -0.27R CI [-0.64,+0.10] total -10R
+  random  2025: n=  50 win  42% avg +0.07R CI [-0.29,+0.43] total +4R
+  random  2026: n=  43 win  37% avg -0.05R CI [-0.44,+0.33] total -2R
+TF 1m target old: median risk 4.3 pts
+  CISD    2025: n= 457 win  26% avg -0.31R CI [-0.47,-0.16] total -143R
+  CISD    2026: n= 371 win  30% avg -0.08R CI [-0.27,+0.11] total -30R
+  random  2025: n= 452 win  30% avg -0.27R CI [-0.39,-0.15] total -123R
+  random  2026: n= 376 win  26% avg -0.41R CI [-0.54,-0.29] total -156R
+TF 1m target 2r: median risk 4.3 pts
+  CISD    2025: n= 461 win  29% avg -0.31R CI [-0.43,-0.19] total -142R
+  CISD    2026: n= 368 win  34% avg -0.15R CI [-0.29,-0.00] total -53R
+  random  2025: n= 450 win  30% avg -0.25R CI [-0.38,-0.13] total -115R
+  random  2026: n= 379 win  29% avg -0.30R CI [-0.44,-0.17] total -115R
