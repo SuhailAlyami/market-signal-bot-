@@ -214,7 +214,9 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
     end = min(15*60+40, close_mins(d)+5)
     if not is_session(d):
         print('NO_SESSION_TODAY'); return 0
-    if not (10*60+45 <= x.hour*60+x.minute <= 12*60+30):
+    # Wide start window: GitHub schedules often start hours late, so several slots fire and the first one inside
+    # 09:45-15:00 NY runs the session (check() itself does nothing before 10:00). 09:45 -> 15:40 fits the 6 h job limit.
+    if not (9*60+45 <= x.hour*60+x.minute <= 15*60):
         print('OUTSIDE_START_WINDOW', x.strftime('%H:%M')); return 0
     state, n = State(os.path.join(os.getenv('HUNTER_STATE_DIR', '.hunter-state'), 'breakout_sent.json')), 0
     print('BREAKOUT_LIVE_START', x.isoformat())
