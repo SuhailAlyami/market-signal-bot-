@@ -85,4 +85,5 @@ jobs:
           TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |   # block scalar: in a plain YAML scalar " #" starts a comment and cut the command
+          pip install -q exchange_calendars==4.13.2   # notify_telegram imports range_alert/daily_range
           python agents/notify_telegram.py "🐟 مراجعة Gemini — PR #$PR (آلية، تحقق قبل الاعتماد)" review.md
