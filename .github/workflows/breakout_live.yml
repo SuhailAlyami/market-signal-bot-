@@ -1,11 +1,18 @@
 name: breakout-live
 # Live detector during the SPX session: SPY 5m 30-min box breakout confirmed by a volume surge (render_breakout.py).
-# One job per day loops every 60 s from ~10:55 NY until the last possible entry and sends each signal once to
-# Telegram, at most 3 a day. Two slots cover EST/EDT; the slot that starts outside 10:45-12:30 NY exits at once.
+# One job per day loops every 60 s until the last possible entry and sends each signal once to
+# Telegram, at most 3 a day.
 on:
   schedule:
-    - cron: '55 14 * * 1-5'   # 10:55 NY in summer (EDT)
-    - cron: '55 15 * * 1-5'   # 10:55 NY in winter (EST)
+    # Several slots because GitHub often starts scheduled jobs hours late (2026-11-25: 7.5 h). The first job that
+    # starts inside 09:45-15:00 NY runs the session; later ones queue behind it and exit at once (outside the window).
+    - cron: '47 13 * * 1-5'   # 09:47 NY summer
+    - cron: '47 14 * * 1-5'   # 09:47 NY winter / 10:47 summer
+    - cron: '23 15 * * 1-5'
+    - cron: '7 16 * * 1-5'
+    - cron: '41 16 * * 1-5'
+    - cron: '19 17 * * 1-5'
+    - cron: '53 17 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +23,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
         with:

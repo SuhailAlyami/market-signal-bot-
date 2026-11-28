@@ -66,9 +66,22 @@ class BreakoutTests(unittest.TestCase):
     def test_session_loop_exits_on_holiday_and_outside_start_window(self):
         boom = lambda now: (_ for _ in ()).throw(AssertionError('must not fetch'))
         hol = lambda: datetime(2026, 11, 26, 16, 0, tzinfo=timezone.utc)
-        early = lambda: datetime(2026, 11, 24, 14, 55, tzinfo=timezone.utc)   # 09:55 NY (winter slot in summer time)
+        early = lambda: datetime(2026, 11, 24, 14, 30, tzinfo=timezone.utc)   # 09:30 NY: before the start window
+        late = lambda: datetime(2026, 11, 24, 20, 10, tzinfo=timezone.utc)    # 15:10 NY: after the start window
         self.assertEqual(R.run_session(send=print, now_fn=hol, sleep=None, fetch=boom), 0)
         self.assertEqual(R.run_session(send=print, now_fn=early, sleep=None, fetch=boom), 0)
+        self.assertEqual(R.run_session(send=print, now_fn=late, sleep=None, fetch=boom), 0)
+
+    def test_late_github_start_still_runs_the_session(self):
+        B = day_bars()
+        t = [datetime(2026, 11, 24, 13, 20, tzinfo=R.NY).astimezone(timezone.utc)]   # job started 2.5 h late
+        def now_fn(): return t[0]
+        def sleep(s): t[0] += timedelta(seconds=s)
+        def fetch(now): return [b for b in B if b[0] + timedelta(minutes=5) <= now]
+        with tempfile.TemporaryDirectory() as d:
+            os.environ['HUNTER_STATE_DIR'] = d
+            R.run_session(send=lambda m: True, now_fn=now_fn, sleep=sleep, fetch=fetch)
+        self.assertGreaterEqual(t[0].astimezone(R.NY).hour*60 + t[0].astimezone(R.NY).minute, 15*60+40)
 
 
 if __name__ == '__main__':
