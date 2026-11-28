@@ -1,0 +1,5 @@
+all                    n=462 implied  15.6 realized  28.1 ratio 1.81 | seller avg -12.5 pts CI [-15.5, -9.6] worst -380.2 | moves>implied 62%
+2025                   n=247 implied  15.5 realized  29.1 ratio 1.87 | seller avg -13.5 pts CI [-18.2, -8.9] worst -380.2 | moves>implied 63%
+2026                   n=215 implied  15.6 realized  27.0 ratio 1.73 | seller avg -11.4 pts CI [-14.7, -8.1] worst -117.5 | moves>implied 62%
+risk high              n= 55 implied  25.3 realized  48.6 ratio 1.92 | seller avg -23.2 pts CI [-39.8, -6.7] worst -380.2 | moves>implied 58%
+risk normal            n=407 implied  14.3 realized  25.3 ratio 1.78 | seller avg -11.1 pts CI [-13.5, -8.7] worst -204.2 | moves>implied 63%
