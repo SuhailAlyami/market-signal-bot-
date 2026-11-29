@@ -1,0 +1,24 @@
+name: webull-check
+# Manual Webull OpenAPI feasibility check (market data only, no orders): webull_check/feasibility.py.
+# Run it from the Actions tab after adding WEBULL_APP_KEY and WEBULL_APP_SECRET as repository secrets.
+# With 2FA, approve the request in the Webull app within 5 minutes of starting the run.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q webull-openapi-python-sdk==3.1.2
+      - env:
+          WEBULL_APP_KEY: ${{ secrets.WEBULL_APP_KEY }}
+          WEBULL_APP_SECRET: ${{ secrets.WEBULL_APP_SECRET }}
+        run: python -u webull_check/feasibility.py
