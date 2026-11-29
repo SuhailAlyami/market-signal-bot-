@@ -1,0 +1,7 @@
+1990-2009: TOM trades n=240 win 56% avg +0.30% CI [+0.03,+0.57] worst -7.6%
+      per-day mean: TOM +0.074% vs other +0.019% | compounded: TOM days +91% (957 days) vs other +62% (4085 days)
+2010-2026: TOM trades n=202 win 59% avg +0.27% CI [+0.00,+0.54] worst -6.1%
+      per-day mean: TOM +0.070% vs other +0.045% | compounded: TOM days +69% (811 days) vs other +288% (3441 days)
+2018-2026: TOM trades n=106 win 58% avg +0.28% CI [-0.11,+0.67] worst -6.1%
+      per-day mean: TOM +0.076% vs other +0.047% | compounded: TOM days +34% (427 days) vs other +103% (1812 days)
+last 12: [('2025-11-28', 0.54), ('2025-12-31', 0.7), ('2026-01-30', -1.24), ('2026-02-27', -0.57), ('2026-03-31', 4.23), ('2026-04-30', 1.73), ('2026-05-29', -0.13), ('2026-06-30', 1.3), ('2026-07-31', 3.84), ('2026-08-31', 0.47), ('2026-09-30', 1.34), ('2026-10-30', -0.41)]

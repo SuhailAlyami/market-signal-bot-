@@ -11,3 +11,8 @@ Hypotheses fixed before running; discovery 1990-2009, test 2010-2026 (Yahoo dail
 - Intraday (n=22, descriptive only): month-end last hour moves are larger (mean |15:00->16:00| 19.8 vs 11.7 pts; last 30 min 14.4 vs 9.0),
   direction 50/50. With |MTD| >= 3% the last 30 min went against the month's move 7/8 times: post hoc, tiny sample, NOT claimed.
 - Nov 2026 month-to-date at 11-27: -3.7%.
+
+## Turn of month (tom.py), 2026-11-29
+Hold from the close of the 2nd-to-last session to the close of the 3rd session of the next month (4 days).
+1990-2009: 56% up, +0.30% avg (CI +0.03..+0.57). 2010-2026: 59%, +0.27% (CI +0.00..+0.54). Per day ~1.6-4x other days.
+But since 2010 the other days still made most of the gain (+288% vs +69% compounded): a real but small effect, not a replacement for holding.
