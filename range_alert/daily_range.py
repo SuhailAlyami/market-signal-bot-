@@ -248,6 +248,21 @@ def calendar_notes(session):
     return notes
 
 
+def plan_lines(ex, session):
+    """Owner (2026-11-29): one short discipline plan for the day, from what held out of sample (no new claims).
+    Size: half on explosion-risk days (moves >= the threshold are ~2x as likely, direction unknown). Entries only on the
+    first live breakout alert with its stop: one trade a day."""
+    high = bool(ex) and ex.get('tier') != 'normal'
+    size = 'نصف المعتاد (اليوم أعنف من العادة)' if high else 'المعتاد'
+    out = ["", "🧭 خطة اليوم:",
+           f"• الحجم: {size}، ولا تخاطر بأكثر من 1–2% من الحساب في الصفقة.",
+           "• صفقة واحدة فقط اليوم: أول تنبيه اختراق، بالوقف والهدف المكتوبين فيه دون تحريك.",
+           "• إذا لم يأتِ تنبيه: لا صفقة اليوم."]
+    if CAL.previous_session(session.isoformat()).month != session.month:
+        out.append("• أول جلسة في الشهر: صعدت في ~60% من الحالات تاريخيًا مقابل ~54% عادةً (ميزة صغيرة).")
+    return out
+
+
 def build(now=None, force=False):
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(NY).date()
@@ -314,6 +329,7 @@ def build(now=None, force=False):
                             f"تحدث في {ex['rate']}% من مثل هذه الأيام مقابل {ex['base_rate']}% عادة")
         except Exception as e:  # noqa: BLE001  (risk line is optional)
             print('EXPLOSION_RISK_FAILED', e, file=sys.stderr)
+    body += plan_lines(c.get('explosion'), session)
     body += trade_lines(c['trade'], gate)
     body += reversal_line(spx_rows, gate)
     if gate:
