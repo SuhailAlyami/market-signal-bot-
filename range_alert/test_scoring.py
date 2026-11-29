@@ -51,7 +51,7 @@ class PlanTests(unittest.TestCase):
         lo = '\n'.join(D.plan_lines(None, date(2026, 12, 1)))
         self.assertIn('نصف المعتاد', hi); self.assertNotIn('أول جلسة', hi)
         self.assertIn('الحجم: المعتاد', lo); self.assertIn('أول جلسة في الشهر', lo)
-        self.assertIn('بعد خسارتين', lo)
+        self.assertIn('صفقة واحدة فقط', lo)
 
 
 class GapCallTests(unittest.TestCase):

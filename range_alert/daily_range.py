@@ -251,13 +251,13 @@ def calendar_notes(session):
 def plan_lines(ex, session):
     """Owner (2026-11-29): one short discipline plan for the day, from what held out of sample (no new claims).
     Size: half on explosion-risk days (moves >= the threshold are ~2x as likely, direction unknown). Entries only on the
-    live breakout alert with its stop; stop for the day after two losses."""
+    first live breakout alert with its stop: one trade a day."""
     high = bool(ex) and ex.get('tier') != 'normal'
     size = 'نصف المعتاد (اليوم أعنف من العادة)' if high else 'المعتاد'
     out = ["", "🧭 خطة اليوم:",
            f"• الحجم: {size}، ولا تخاطر بأكثر من 1–2% من الحساب في الصفقة.",
-           "• الدخول: فقط عند تنبيه الاختراق، وبالوقف المكتوب فيه دون تحريك.",
-           "• بعد خسارتين اليوم: توقّف حتى الغد."]
+           "• صفقة واحدة فقط اليوم: أول تنبيه اختراق، بالوقف والهدف المكتوبين فيه دون تحريك.",
+           "• إذا لم يأتِ تنبيه: لا صفقة اليوم."]
     if CAL.previous_session(session.isoformat()).month != session.month:
         out.append("• أول جلسة في الشهر: صعدت في ~60% من الحالات تاريخيًا مقابل ~54% عادةً (ميزة صغيرة).")
     return out
