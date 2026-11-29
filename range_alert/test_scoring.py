@@ -44,6 +44,16 @@ class DailyCallTests(unittest.TestCase):
         self.assertFalse(e['up']); self.assertFalse(e['hit_high']); self.assertTrue(e['hit_low']); self.assertFalse(e['in1'])
 
 
+class PlanTests(unittest.TestCase):
+    def test_plan_halves_size_on_risk_days_and_flags_first_session(self):
+        from datetime import date
+        hi = '\n'.join(D.plan_lines({'tier': 'high'}, date(2026, 11, 30)))
+        lo = '\n'.join(D.plan_lines(None, date(2026, 12, 1)))
+        self.assertIn('نصف المعتاد', hi); self.assertNotIn('أول جلسة', hi)
+        self.assertIn('الحجم: المعتاد', lo); self.assertIn('أول جلسة في الشهر', lo)
+        self.assertIn('بعد خسارتين', lo)
+
+
 class GapCallTests(unittest.TestCase):
     def test_direction_buckets(self):
         self.assertEqual(D.gap_direction(-0.6)[0:3:2], ('down', 90))
