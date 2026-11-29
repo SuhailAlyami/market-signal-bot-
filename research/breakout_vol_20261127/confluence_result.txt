@@ -1,0 +1,18 @@
+SPY 60d
+   all (live rule)  n=  62 win  55% avg +0.14R CI[-0.08,+0.36]
+   A gap agrees     n=  34 win  56% avg +0.20R CI[-0.09,+0.50]
+   B VWAP agrees    n=  34 win  47% avg -0.03R CI[-0.32,+0.26]
+   A&B both agree   n=  21 win  43% avg -0.03R CI[-0.39,+0.34]
+   neither          n=  15 win  53% avg +0.15R CI[-0.32,+0.62]
+stocks <=11-13
+   all (live rule)  n= 460 win  52% avg +0.07R CI[-0.01,+0.15]
+   A gap agrees     n= 259 win  51% avg +0.08R CI[-0.03,+0.19]
+   B VWAP agrees    n= 337 win  51% avg +0.05R CI[-0.05,+0.14]
+   A&B both agree   n= 194 win  51% avg +0.04R CI[-0.09,+0.16]
+   neither          n=  58 win  52% avg +0.08R CI[-0.16,+0.32]
+stocks >11-13
+   all (live rule)  n=  17 win  47% avg +0.15R CI[-0.35,+0.64]
+   A gap agrees     n=   7 win  29% avg -0.34R CI[-0.96,+0.29]
+   B VWAP agrees    n=  11 win  45% avg +0.06R CI[-0.53,+0.66]
+   A&B both agree   n=   4 win  25% avg -0.65R CI[-1.07,-0.23]
+   neither          n=   3 win  67% avg +0.52R CI[-0.71,+1.76]
