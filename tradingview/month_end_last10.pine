@@ -1,0 +1,47 @@
+//@version=5
+// Month-end last 10 minutes (same rule as range_alert/month_end_last10.py).
+// On the last session of a month, at the close of the 15:48 New York bar, the call for 15:50-16:00 is AGAINST the
+// month-to-date move (month's first open -> now). Research: 17 of 22 month-ends 2025-26; small sample, not proven.
+// Targets: +5 / +10 / +20 pts reached before the close in 86% / 57% / 24% of month-ends.
+// Use: SPX (or SPY / ES) on a 1-minute chart. Alert: Create alert -> Condition: this indicator -> "Any alert() function call".
+indicator("Month-end last 10 min", overlay = true, max_lines_count = 50, max_labels_count = 20)
+
+tz = "America/New_York"
+
+// First open of the month (first bar of the month on the chart)
+var float monthOpen = na
+if na(monthOpen) or month(time, tz) != month(time[1], tz)
+    monthOpen := open
+
+// Is today the last trading day of the month? Next weekday falls in another month.
+// Memorial Day (last Monday of May) is skipped. Other holidays never end a month on a weekday except rare cases.
+dayMs = 86400000
+dow = dayofweek(time, tz)
+nextMs = time + (dow == dayofweek.friday ? 3 : dow == dayofweek.saturday ? 2 : 1) * dayMs
+if month(nextMs, tz) == 5 and dayofweek(nextMs, tz) == dayofweek.monday and dayofmonth(nextMs, tz) >= 25
+    nextMs += dayMs
+isMonthEnd = month(nextMs, tz) != month(time, tz)
+
+h = hour(time, tz)
+m = minute(time, tz)
+trigger = isMonthEnd and h == 15 and m == 48 and barstate.isconfirmed
+
+mtd = (close / monthOpen - 1) * 100
+up = mtd < 0
+dir = up ? 1 : -1
+
+if trigger
+    t1 = close + dir * 5
+    t2 = close + dir * 10
+    t3 = close + dir * 20
+    line.new(bar_index, t1, bar_index + 12, t1, color = color.green)
+    line.new(bar_index, t2, bar_index + 12, t2, color = color.green, style = line.style_dashed)
+    line.new(bar_index, t3, bar_index + 12, t3, color = color.green, style = line.style_dotted)
+    label.new(bar_index, close, (up ? "CALL ▲" : "PUT ▼") + "\nmonth " + str.tostring(mtd, "#.##") + "%",
+              style = up ? label.style_label_up : label.style_label_down, color = up ? color.green : color.red, textcolor = color.white)
+    msg = "Month-end last 10 min: " + (up ? "UP (CALL)" : "DOWN (PUT)") + " | month " + str.tostring(mtd, "#.##") +
+          "% | price " + str.tostring(close, "#.##") + " | targets " + str.tostring(t1, "#") + " (86%), " +
+          str.tostring(t2, "#") + " (57%), " + str.tostring(t3, "#") + " (24%) | 17/22 month-ends, not guaranteed"
+    alert(msg, alert.freq_once_per_bar_close)
+
+plot(isMonthEnd ? monthOpen : na, "Month open", color = color.gray, style = plot.style_linebr)
