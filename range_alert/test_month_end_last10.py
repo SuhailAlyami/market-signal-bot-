@@ -34,6 +34,7 @@ class MonthEndTests(unittest.TestCase):
         x = t[0].astimezone(D.NY)
         self.assertEqual((x.hour, x.minute), (15, 48))
         self.assertIn('صعود', sent[0]); self.assertIn('CALL', sent[0]); self.assertIn('-3.69%', sent[0])
+        self.assertIn('7,305 (+5 نقطة): 86%', sent[0]); self.assertIn('7,320 (+20 نقطة): 24%', sent[0])
 
     def test_no_message_off_month_end_late_or_stale(self):
         boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not fetch or send'))
