@@ -14,6 +14,9 @@ from datetime import datetime, timedelta, timezone
 
 import daily_range as D
 
+# How far price went in the called direction within 15:50-16:00 (max favorable excursion), 21 month-ends 2025-26
+# (research/monthend_20261128/last10_targets.py): +5 pts 86%, +10 pts 57%, +20 pts 24%. Against first: median 4.5 pts.
+TARGETS = ((5, 86), (10, 57), (20, 24))
 SEND_AT = 15*60 + 48.5      # minutes after midnight NY: leaves about 10 minutes to act before the 16:00 close
 MAX_STALE = timedelta(minutes=4)
 
@@ -53,10 +56,14 @@ def live_price(now):
 def message(session, first_day, m_open, t, price, direction, mtd):
     arrow = 'صعود 📈 (CALL)' if direction == 'up' else 'هبوط 📉 (PUT)'
     month_dir = 'نازل' if mtd < 0 else 'صاعد'
+    s = 1 if direction == 'up' else -1
     return "\n".join([
         f"🗓️ الإغلاق الشهري — آخر 10 دقائق ({session.isoformat()})",
         f"الشهر {month_dir} {100*mtd:+.2f}% (افتتاح {first_day.isoformat()} {m_open:,.0f} ← الآن {price:,.0f})",
         f"الاتجاه المتوقع حتى الإغلاق: {arrow}، عكس اتجاه الشهر (إعادة توازن المحافظ).",
+        "الأهداف من السعر الحالي (نسبة الوصول تاريخيًا قبل الإغلاق):",
+        *[f"  {i}) {price + s*k:,.0f} ({'+' if s > 0 else '−'}{k} نقطة): {pct}%" for i, (k, pct) in enumerate(TARGETS, 1)],
+        "غالبًا يتحرك عكسك قليلًا أولًا (عادة 4–5 نقاط، وأحيانًا حتى 15) قبل أن يتجه.",
         "السجل: صحّ في 17 من 22 إغلاقًا شهريًا (2025–2026)، بمتوسط حوالي 7 نقاط. عيّنة صغيرة، ليست ضمانًا.",
         "استخدم فقط مبلغًا تتحمل خسارته كاملًا.",
         f"المصدر: Yahoo ^GSPC دقيقة {t.astimezone(D.RIYADH).strftime('%H:%M')} الرياض.",
