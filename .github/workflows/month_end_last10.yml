@@ -1,0 +1,33 @@
+name: month-end-last10
+# Month-end last-10-minutes alert (range_alert/month_end_last10.py): one Telegram message at ~15:48 NY on the last
+# NYSE session of each month. Many early slots because GitHub schedules can start hours late; the first job waits until
+# 15:48 NY and sends, later ones queue behind it and exit (too late). Days 26-31 only: every month ends in that range.
+on:
+  schedule:
+    - cron: '7 16-20 26-31 * *'
+    - cron: '37 16-19 26-31 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write     # notification fallback when Telegram fails
+concurrency:
+  group: month-end-last10
+  cancel-in-progress: false
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install exchange_calendars==4.13.2
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -u range_alert/month_end_last10.py
