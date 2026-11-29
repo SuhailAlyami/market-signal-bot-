@@ -1,0 +1,93 @@
+"""Month-end last-10-minutes alert (owner request 2026-11-29).
+
+Rule (research/monthend_20261128, last10dir.py): on the last NYSE session of a month, the 15:50 -> 16:00 NY move went
+AGAINST the month-to-date move (month's first open -> 15:50) on 17 of 22 month-ends in 2025-26 (+6.8 pts average,
+pension/portfolio rebalancing). Small sample: not proven.
+
+One job per month-end: started early by several GitHub cron slots, it waits until ~15:48:30 NY, reads the live ^GSPC
+1-minute price, and sends one Telegram message. Fails closed (no message) on stale or missing data, on a non month-end
+session, on an early-close session, or when started after 15:50.
+"""
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+import daily_range as D
+
+SEND_AT = 15*60 + 48.5      # minutes after midnight NY: leaves about 10 minutes to act before the 16:00 close
+MAX_STALE = timedelta(minutes=4)
+
+
+def is_month_end(session):
+    s = session.isoformat()
+    return D.CAL.is_session(s) and D.CAL.next_session(s).month != session.month
+
+
+def decide(month_open, price):
+    """Direction for the last 10 minutes: against the month-to-date move."""
+    mtd = price/month_open - 1
+    return ('up' if mtd < 0 else 'down'), mtd
+
+
+def month_open(session):
+    r = D.yahoo_chart('^GSPC', 'interval=1d&range=2mo')
+    q = r['indicators']['quote'][0]
+    for t, o in zip(r['timestamp'], q['open']):
+        d = datetime.fromtimestamp(t, timezone.utc).astimezone(D.NY).date()
+        if o and d.year == session.year and d.month == session.month:
+            return d, o
+    raise D.DataUnavailable('no session of this month in Yahoo daily data')
+
+
+def live_price(now):
+    r = D.yahoo_chart('^GSPC', 'interval=1m&range=1d')
+    rows = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
+    if not rows:
+        raise D.DataUnavailable('no 1m bars')
+    t, c = rows[-1]
+    if now - t > MAX_STALE:
+        raise D.DataUnavailable(f'last 1m bar {t.isoformat()} is stale')
+    return t, c
+
+
+def message(session, first_day, m_open, t, price, direction, mtd):
+    arrow = 'صعود 📈 (CALL)' if direction == 'up' else 'هبوط 📉 (PUT)'
+    month_dir = 'نازل' if mtd < 0 else 'صاعد'
+    return "\n".join([
+        f"🗓️ الإغلاق الشهري — آخر 10 دقائق ({session.isoformat()})",
+        f"الشهر {month_dir} {100*mtd:+.2f}% (افتتاح {first_day.isoformat()} {m_open:,.0f} ← الآن {price:,.0f})",
+        f"الاتجاه المتوقع حتى الإغلاق: {arrow}، عكس اتجاه الشهر (إعادة توازن المحافظ).",
+        "السجل: صحّ في 17 من 22 إغلاقًا شهريًا (2025–2026)، بمتوسط حوالي 7 نقاط. عيّنة صغيرة، ليست ضمانًا.",
+        "استخدم فقط مبلغًا تتحمل خسارته كاملًا.",
+        f"المصدر: Yahoo ^GSPC دقيقة {t.astimezone(D.RIYADH).strftime('%H:%M')} الرياض.",
+    ])
+
+
+def run(now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, send=None,
+        get_open=month_open, get_price=live_price):
+    send = send or D.send
+    now = now_fn(); x = now.astimezone(D.NY); session = x.date()
+    if not is_month_end(session):
+        print('NOT_MONTH_END', session); return 0
+    if D.CAL.session_close(session.isoformat()).to_pydatetime().astimezone(D.NY).hour != 16:
+        print('EARLY_CLOSE_SKIPPED', session); return 0
+    mins = x.hour*60 + x.minute + x.second/60
+    if mins > 15*60 + 50:
+        print('TOO_LATE', x.strftime('%H:%M')); return 0
+    first_day, m_open = get_open(session)
+    if mins < SEND_AT:
+        sleep((SEND_AT - mins)*60)
+    now = now_fn()
+    try:
+        t, price = get_price(now)
+    except D.DataUnavailable as e:
+        print('DATA_UNAVAILABLE_NOT_SENT', e); return 0
+    direction, mtd = decide(m_open, price)
+    text = message(session, first_day, m_open, t, price, direction, mtd)
+    print(text)
+    send(text)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(0 if run() >= 0 else 1)
