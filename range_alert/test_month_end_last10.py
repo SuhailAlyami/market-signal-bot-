@@ -36,12 +36,26 @@ class MonthEndTests(unittest.TestCase):
         self.assertIn('صعود', sent[0]); self.assertIn('CALL', sent[0]); self.assertIn('-3.69%', sent[0])
         self.assertIn('7,305 (+5 نقطة): 86%', sent[0]); self.assertIn('7,320 (+20 نقطة): 24%', sent[0])
 
+    def test_down_call_has_lower_targets(self):
+        t = [ny('2026-11-30', 15, 0)]
+        def sleep(s): t[0] += timedelta(seconds=s)
+        sent = []
+        M.run(now_fn=lambda: t[0], sleep=sleep, send=sent.append,
+              get_open=lambda s: (date(2026, 11, 2), 7000.0), get_price=lambda now: (now, 7300.0))
+        self.assertIn('هبوط', sent[0]); self.assertIn('PUT', sent[0])
+        self.assertIn('7,295 (−5 نقطة): 86%', sent[0]); self.assertIn('7,280 (−20 نقطة): 24%', sent[0])
+
+    def test_queued_job_after_the_send_does_not_send_again(self):
+        boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not send twice'))
+        start = ny('2026-11-30', 15, 48) + timedelta(seconds=35)   # first job finished at ~15:48:31
+        self.assertEqual(M.run(now_fn=lambda: start, sleep=boom, send=boom, get_open=boom, get_price=boom), 0)
+
     def test_no_message_off_month_end_late_or_stale(self):
         boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not fetch or send'))
         self.assertEqual(M.run(now_fn=lambda: ny('2026-11-27', 14, 0), sleep=boom, send=boom, get_open=boom, get_price=boom), 0)
         self.assertEqual(M.run(now_fn=lambda: ny('2026-11-30', 15, 55), sleep=boom, send=boom, get_open=boom, get_price=boom), 0)
         def stale(now): raise D.DataUnavailable('stale')
-        self.assertEqual(M.run(now_fn=lambda: ny('2026-11-30', 15, 49), sleep=lambda s: None, send=boom,
+        self.assertEqual(M.run(now_fn=lambda: ny('2026-11-30', 15, 40), sleep=lambda s: None, send=boom,
                                get_open=lambda s: (date(2026, 11, 2), 7580.0), get_price=stale), 0)
 
 

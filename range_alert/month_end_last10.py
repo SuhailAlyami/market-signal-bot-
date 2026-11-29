@@ -6,7 +6,7 @@ pension/portfolio rebalancing). Small sample: not proven.
 
 One job per month-end: started early by several GitHub cron slots, it waits until ~15:48:30 NY, reads the live ^GSPC
 1-minute price, and sends one Telegram message. Fails closed (no message) on stale or missing data, on a non month-end
-session, on an early-close session, or when started after 15:50.
+session, on an early-close session, or when started after 15:48:30 (dedupe: queued later jobs).
 """
 import sys
 import time
@@ -79,8 +79,9 @@ def run(now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, send=None,
     if D.CAL.session_close(session.isoformat()).to_pydatetime().astimezone(D.NY).hour != 16:
         print('EARLY_CLOSE_SKIPPED', session); return 0
     mins = x.hour*60 + x.minute + x.second/60
-    if mins > 15*60 + 50:
-        print('TOO_LATE', x.strftime('%H:%M')); return 0
+    if mins > SEND_AT:
+        # A job queued behind the one that already sent starts after SEND_AT: exit, so the alert is sent only once.
+        print('TOO_LATE', x.strftime('%H:%M:%S')); return 0
     first_day, m_open = get_open(session)
     if mins < SEND_AT:
         sleep((SEND_AT - mins)*60)
