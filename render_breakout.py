@@ -201,7 +201,22 @@ def start(token=None, chat_id=None):
     return th
 
 
-def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_spy_5m):
+def relay():
+    """Start a fresh run of breakout_live.yml (workflow_dispatch runs start promptly)."""
+    import json
+    import urllib.request
+    repo, token = os.environ.get('GITHUB_REPOSITORY'), os.environ.get('GITHUB_TOKEN')
+    if not repo or not token:
+        print('RELAY_SKIPPED (no GITHUB_TOKEN)'); return False
+    req = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/workflows/breakout_live.yml/dispatches',
+                                 data=json.dumps({'ref': 'main'}).encode(), method='POST',
+                                 headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'})
+    urllib.request.urlopen(req, timeout=30)
+    print('RELAYED'); return True
+
+
+def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_spy_5m,
+                relay_fn=None):
     """One live session loop (GitHub Actions job): checks every 60 s from start until the last possible entry
     (15:35 NY, or 5 min after an early close). Exits at once on holidays or when started too early/late."""
     if send is None:
@@ -216,7 +231,15 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
         print('NO_SESSION_TODAY'); return 0
     # Wide start window: GitHub schedules often start hours late, so several slots fire and the first one inside
     # 09:45-15:00 NY runs the session (check() itself does nothing before 10:00). 09:45 -> 15:40 fits the 6 h job limit.
-    if not (9*60+45 <= x.hour*60+x.minute <= 15*60):
+    mins = x.hour*60+x.minute
+    if mins < 9*60+45 and relay_fn is not None:
+        # Early start (early slots exist because GitHub cron can run hours late): wait until 09:45 NY (at most 5 h),
+        # then start a fresh workflow_dispatch run, which begins at once and has the full 6 h for the session.
+        wait = (9*60+45 - mins)*60 - x.second
+        sleep(min(wait, 300*60))
+        relay_fn()
+        print('RELAYED_FROM_EARLY_START', x.strftime('%H:%M')); return 0
+    if not (9*60+45 <= mins <= 15*60):
         print('OUTSIDE_START_WINDOW', x.strftime('%H:%M')); return 0
     state, n = State(os.path.join(os.getenv('HUNTER_STATE_DIR', '.hunter-state'), 'breakout_sent.json')), 0
     print('BREAKOUT_LIVE_START', x.isoformat())
@@ -235,4 +258,4 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
 
 
 if __name__ == '__main__':
-    run_session()
+    run_session(relay_fn=relay)
