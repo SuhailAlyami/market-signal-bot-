@@ -6,6 +6,7 @@ on:
   schedule:
     # Several slots because GitHub often starts scheduled jobs hours late (2026-11-25: 7.5 h). The first job that
     # starts inside 09:45-15:00 NY runs the session; later ones queue behind it and exit at once (outside the window).
+    - cron: '11 6,9,12 * * 1-5'   # early slots: wait until 09:45 NY, then relay to a fresh run
     - cron: '47 13 * * 1-5'   # 09:47 NY summer
     - cron: '47 14 * * 1-5'   # 09:47 NY winter / 10:47 summer
     - cron: '23 15 * * 1-5'
@@ -16,6 +17,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: write    # relay from an early slot to a fresh run at 09:45 NY
   issues: write
 concurrency:
   group: breakout-live
@@ -37,5 +39,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           BREAKOUT_MAX_PER_DAY: '1'   # owner 2026-11-29: one trade a day, the first confirmed breakout
         run: python -u render_breakout.py

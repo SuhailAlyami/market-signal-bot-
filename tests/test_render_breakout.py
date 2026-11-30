@@ -72,6 +72,16 @@ class BreakoutTests(unittest.TestCase):
         self.assertEqual(R.run_session(send=print, now_fn=early, sleep=None, fetch=boom), 0)
         self.assertEqual(R.run_session(send=print, now_fn=late, sleep=None, fetch=boom), 0)
 
+    def test_early_start_waits_until_0945_then_relays(self):
+        t = [datetime(2026, 11, 30, 6, 30, tzinfo=R.NY).astimezone(timezone.utc)]
+        def sleep(s): t[0] += timedelta(seconds=s)
+        boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not fetch or send'))
+        relayed = []
+        self.assertEqual(R.run_session(send=boom, now_fn=lambda: t[0], sleep=sleep, fetch=boom,
+                                       relay_fn=lambda: relayed.append(1)), 0)
+        x = t[0].astimezone(R.NY)
+        self.assertEqual((relayed, x.hour, x.minute), ([1], 9, 45))
+
     def test_late_github_start_still_runs_the_session(self):
         B = day_bars()
         t = [datetime(2026, 11, 24, 13, 20, tzinfo=R.NY).astimezone(timezone.utc)]   # job started 2.5 h late
