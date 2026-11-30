@@ -17,6 +17,7 @@ import daily_range as D
 # How far price went in the called direction within 15:50-16:00 (max favorable excursion), 21 month-ends 2025-26
 # (research/monthend_20261128/last10_targets.py): +5 pts 86%, +10 pts 57%, +20 pts 24%. Against first: median 4.5 pts.
 TARGETS = ((5, 86), (10, 57), (20, 24))
+MAX_WAIT = 300              # minutes one job may wait; a GitHub job is capped at 6 h, so longer waits are relayed
 SEND_AT = 15*60 + 48.5      # minutes after midnight NY: leaves about 10 minutes to act before the 16:00 close
 MAX_STALE = timedelta(minutes=4)
 
@@ -70,8 +71,23 @@ def message(session, first_day, m_open, t, price, direction, mtd):
     ])
 
 
+def relay():
+    """Start a fresh run of this workflow (workflow_dispatch runs start promptly, unlike late cron runs)."""
+    import json
+    import os
+    import urllib.request
+    repo, token = os.environ.get('GITHUB_REPOSITORY'), os.environ.get('GITHUB_TOKEN')
+    if not repo or not token:
+        print('RELAY_SKIPPED (no GITHUB_TOKEN)'); return False
+    req = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/workflows/month_end_last10.yml/dispatches',
+                                 data=json.dumps({'ref': 'main'}).encode(), method='POST',
+                                 headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'})
+    urllib.request.urlopen(req, timeout=30)
+    print('RELAYED'); return True
+
+
 def run(now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, send=None,
-        get_open=month_open, get_price=live_price):
+        get_open=month_open, get_price=live_price, relay_fn=relay):
     send = send or D.send
     now = now_fn(); x = now.astimezone(D.NY); session = x.date()
     if not is_month_end(session):
@@ -82,6 +98,10 @@ def run(now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, send=None,
     if mins > SEND_AT:
         # A job queued behind the one that already sent starts after SEND_AT: exit, so the alert is sent only once.
         print('TOO_LATE', x.strftime('%H:%M:%S')); return 0
+    if SEND_AT - mins > MAX_WAIT:
+        sleep(MAX_WAIT*60)          # an early start: wait the most one job can, then hand over to a fresh run
+        relay_fn()
+        return 0
     first_day, m_open = get_open(session)
     if mins < SEND_AT:
         sleep((SEND_AT - mins)*60)
