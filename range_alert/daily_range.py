@@ -301,8 +301,7 @@ def build(now=None, force=False):
                 f"القمة: سيصل على الأقل إلى {l1['high']:,.0f} ({l1['p_high']}%)، ومحتمل {l2['high']:,.0f} ({l2['p_high']}%)",
                 f"القاع: سينزل على الأقل إلى {l1['low']:,.0f} ({l1['p_low']}%)، ومحتمل {l2['low']:,.0f} ({l2['p_low']}%)",
                 f"الافتتاح المتوقع: {c['anchor']:,.0f} (العقود الآجلة {100*mv[0]:+.2f}% منذ إغلاق أمس، "
-                f"آخر قراءة {mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض)",
-                f"أقصى مدى مرجّح: {c['range'][0]:,.0f} – {c['range'][1]:,.0f} ({RANGE_RATE}%)"]
+                f"آخر قراءة {mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض)"]
     else:
         lv = call_levels(spx, m)
         c = {'method': 'base', 'anchor': spx, 'direction': 'up', 'conf': UP_RATE,
@@ -330,16 +329,19 @@ def build(now=None, force=False):
         except Exception as e:  # noqa: BLE001  (risk line is optional)
             print('EXPLOSION_RISK_FAILED', e, file=sys.stderr)
     body += plan_lines(c.get('explosion'), session)
-    body += trade_lines(c['trade'], gate)
-    body += reversal_line(spx_rows, gate)
-    if gate:
-        body.append(P.record_line(gate))
+    # Owner 2026-11-30: guidance only. Unproven candidates and the live record are kept for scoring (CALL_JSON, the
+    # evening job and promotion.py) but shown only once the live gate marks a candidate PROVEN.
+    st = lambda k: ((gate or {}).get(k) or {}).get('status')
+    if st('trade') == 'PROVEN':
+        body += trade_lines(c['trade'], gate)
+    if st('reversal') == 'PROVEN':
+        body += reversal_line(spx_rows, gate)
     gp = os.environ.get('GAMMA_JSON')
     if gp and os.path.isfile(gp):
         try:
             gm = json.loads(open(gp).read())
             c['gamma'] = {k: gm.get(k) for k in ('regime', 'flip', 'call_wall', 'put_wall', 'net_gamma_bn_per_1pct', 'spot', 'cboe_timestamp', 'levels')}
-            body.append(gamma_line(c['gamma']))
+            # gamma radar is experimental: stored with the call, not shown (owner 2026-11-30)
         except Exception as e:  # noqa: BLE001  (radar is optional)
             print('GAMMA_LINE_FAILED', e, file=sys.stderr)
     c.update(session=session.isoformat(), prev_close=spx, m=m, vix=vix, sent_utc=now.isoformat())
