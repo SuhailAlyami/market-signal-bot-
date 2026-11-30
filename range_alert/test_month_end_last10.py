@@ -45,6 +45,16 @@ class MonthEndTests(unittest.TestCase):
         self.assertIn('هبوط', sent[0]); self.assertIn('PUT', sent[0])
         self.assertIn('7,295 (−5 نقطة): 86%', sent[0]); self.assertIn('7,280 (−20 نقطة): 24%', sent[0])
 
+    def test_early_start_waits_then_relays_without_sending(self):
+        t = [ny('2026-11-30', 8, 0)]
+        def sleep(s): t[0] += timedelta(seconds=s)
+        boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not send yet'))
+        relayed = []
+        self.assertEqual(M.run(now_fn=lambda: t[0], sleep=sleep, send=boom, get_open=boom, get_price=boom,
+                               relay_fn=lambda: relayed.append(1)), 0)
+        self.assertEqual(relayed, [1])
+        self.assertEqual(t[0].astimezone(D.NY).hour, 13)       # waited 5 h, then handed over
+
     def test_queued_job_after_the_send_does_not_send_again(self):
         boom = lambda *a: (_ for _ in ()).throw(AssertionError('must not send twice'))
         start = ny('2026-11-30', 15, 48) + timedelta(seconds=35)   # first job finished at ~15:48:31
