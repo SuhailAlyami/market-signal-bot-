@@ -66,6 +66,9 @@ class GexTests(unittest.TestCase):
         line = D.gex_line(('2026-11-27', -5e8), 100.0)[0]
         self.assertIn('سالبة', line); self.assertIn('36%', line); self.assertIn('75', line)
         self.assertEqual(D.gex_line(None, 100.0), [])
+        calm = D.gex_line(('2026-11-30', 3.7e9), 100.0)[0]
+        self.assertIn('يوم هادئ', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
+        self.assertIn('22%', D.gex_line(('2026-11-30', 2e9), 100.0)[0])
         self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
 
     def test_gex_default_network_path(self):
