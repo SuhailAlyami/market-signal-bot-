@@ -201,6 +201,45 @@ def gap_call(pc, m, move):
             'range': [pc-m, pc+m]}
 
 
+# Dealer gamma (SqueezeMetrics daily GEX, prior session). research/gex_20261201: terciles fixed on 2011-2018, explosion-day
+# rates (|C-O| >= 0.75 m) on untouched 2019-2026. Adds to VIX: walk-forward AUC 0.591 -> 0.650.
+GEX_URL = 'https://squeezemetrics.com/monitor/static/DIX.csv'
+GEX_CUTS = (1.56e9, 2.71e9)
+GEX_TIERS = (('neg', 'سالبة ⚡⚡', 36), ('low', 'منخفضة ⚡', 34), ('mid', 'متوسطة', 22), ('high', 'مرتفعة (هدوء)', 15))
+
+
+def gex_tier(g):
+    if g < 0:
+        return GEX_TIERS[0]
+    return GEX_TIERS[1] if g < GEX_CUTS[0] else (GEX_TIERS[2] if g < GEX_CUTS[1] else GEX_TIERS[3])
+
+
+def gex_prev(session, fetch=None):
+    """(date, gex) of the previous NYSE session from SqueezeMetrics, or None if missing/stale/unavailable."""
+    import csv
+    import io
+    try:
+        if fetch is None:
+            req = urllib.request.Request(GEX_URL, headers={'User-Agent': 'Mozilla/5.0 (compatible; suhail-hunter-range-alert)'})
+            text = urllib.request.urlopen(req, timeout=30).read().decode()
+        else:
+            text = fetch()
+        prev = CAL.previous_session(session.isoformat()).date().isoformat()
+        rows = {r['date']: float(r['gex']) for r in csv.DictReader(io.StringIO(text)) if r.get('gex')}
+        return (prev, rows[prev]) if prev in rows else None
+    except Exception as e:  # noqa: BLE001  (optional line)
+        print('GEX_UNAVAILABLE', e, file=sys.stderr)
+        return None
+
+
+def gex_line(gx, m):
+    if not gx:
+        return []
+    key, label, rate = gex_tier(gx[1])
+    return [f"🧲 غاما صنّاع السوق (GEX أمس {gx[1]/1e9:+.1f} مليار): {label} — يوم حركة قوية (≥ {0.75*m:.0f} نقطة من الافتتاح) "
+            f"في {rate}% من مثل هذه الأيام مقابل 15% عند الغاما المرتفعة."]
+
+
 def explosion_risk(session, anchor):
     """Explosion-day risk from the walk-forward model (explosion.py). None if the model or data is unavailable."""
     import explosion as X
@@ -248,11 +287,11 @@ def calendar_notes(session):
     return notes
 
 
-def plan_lines(ex, session):
+def plan_lines(ex, session, gex_low=False):
     """Owner (2026-11-29): one short discipline plan for the day, from what held out of sample (no new claims).
     Size: half on explosion-risk days (moves >= the threshold are ~2x as likely, direction unknown). Entries only on the
     first live breakout alert with its stop: one trade a day."""
-    high = bool(ex) and ex.get('tier') != 'normal'
+    high = (bool(ex) and ex.get('tier') != 'normal') or gex_low
     size = 'نصف المعتاد (اليوم أعنف من العادة)' if high else 'المعتاد'
     out = ["", "🧭 خطة اليوم:",
            f"• الحجم: {size}، ولا تخاطر بأكثر من 1–2% من الحساب في الصفقة.",
@@ -328,7 +367,11 @@ def build(now=None, force=False):
                             f"تحدث في {ex['rate']}% من مثل هذه الأيام مقابل {ex['base_rate']}% عادة")
         except Exception as e:  # noqa: BLE001  (risk line is optional)
             print('EXPLOSION_RISK_FAILED', e, file=sys.stderr)
-    body += plan_lines(c.get('explosion'), session)
+    gx = gex_prev(session)
+    if gx:
+        c['gex'] = {'date': gx[0], 'value': gx[1], 'tier': gex_tier(gx[1])[0]}
+    body += gex_line(gx, m)
+    body += plan_lines(c.get('explosion'), session, gex_low=bool(gx) and gex_tier(gx[1])[0] in ('neg', 'low'))
     # Owner 2026-11-30: guidance only. Unproven candidates and the live record are kept for scoring (CALL_JSON, the
     # evening job and promotion.py) but shown only once the live gate marks a candidate PROVEN.
     st = lambda k: ((gate or {}).get(k) or {}).get('status')
