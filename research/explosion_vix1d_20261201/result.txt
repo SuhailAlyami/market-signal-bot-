@@ -1,0 +1,16 @@
+n 462
+vix  log-corr with rest-of-day range: 0.535
+v1d  log-corr with rest-of-day range: 0.700
+r1   log-corr with rest-of-day range: 0.531
+vix: test coverage up q70/q90 72/92%  down 75/93%  | mean q90 band width 99 pts
+v1d: test coverage up q70/q90 72/89%  down 75/93%  | mean q90 band width 92 pts
+vix: P(|close-10:30|>=25 pts) low third 28% | mid 42% | high third 49%
+v1d: P(|close-10:30|>=25 pts) low third 28% | mid 34% | high third 58%
+--- VIX1D(10:30) level terciles fixed on 2025, rates measured on 2026 (rest-of-day move from the 10:30 price)
+cuts 9.36 12.79
+low  train n= 82 P(move>=25)  24% P(>=50)   1% median rest range 32 pts
+low  test  n= 96 P(move>=25)  29% P(>=50)   3% median rest range 39 pts
+mid  train n= 82 P(move>=25)  39% P(>=50)   7% median rest range 44 pts
+mid  test  n= 69 P(move>=25)  39% P(>=50)  17% median rest range 50 pts
+high train n= 83 P(move>=25)  59% P(>=50)  30% median rest range 76 pts
+high test  n= 50 P(move>=25)  62% P(>=50)  34% median rest range 71 pts

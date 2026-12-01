@@ -21,6 +21,32 @@ P_ONE_HOLDS = 76                  # test: at least one first-hour extreme is the
 R1_CUTS = (0.339, 0.472)          # train terciles of first-hour range / m
 BIG_RATES = (14, 21, 29)          # test: P(|close - 10:30 price| >= 0.5 m) for small / mid / wide first hour
 BIG_K = 0.5
+# VIX1D (Cboe 1-day implied volatility) at 10:30 NY, terciles fixed on 2025, rates measured on 2026 (untouched):
+# move from the 10:30 price to the close >= 25 pts / >= 50 pts, and median rest-of-day high-low range.
+# research/explosion_vix1d_20261201: log-correlation with the rest-of-day range 0.70 (VIX: 0.54).
+V1D_CUTS = (9.36, 12.79)
+V1D_RATES = ((29, 3, 39), (39, 17, 50), (62, 34, 71))   # (P>=25 pts %, P>=50 pts %, median range pts) per tercile
+
+
+def vix1d_now():
+    """Latest ^VIX1D value from today's 5-minute bars, or None (the line is then omitted)."""
+    try:
+        r = yahoo_chart('^VIX1D', 'interval=5m&range=1d')
+        vals = [c for c in r['indicators']['quote'][0]['close'] if c]
+        return vals[-1] if vals else None
+    except Exception as e:  # noqa: BLE001  (optional line)
+        print('VIX1D_UNAVAILABLE', e, file=sys.stderr)
+        return None
+
+
+def vix1d_line(v):
+    if v is None:
+        return []
+    t = 0 if v < V1D_CUTS[0] else (1 if v < V1D_CUTS[1] else 2)
+    p25, p50, med = V1D_RATES[t]
+    label = ('هادئ', 'متوسط', 'انفجار محتمل ⚡⚡')[t]
+    return [f"💥 مقياس الانفجار (VIX1D {v:.1f}): {label} — حركة ≥25 نقطة حتى الإغلاق {p25}%، ≥50 نقطة {p50}%، "
+            f"والمدى المتبقي المعتاد ~{med} نقطة."]
 
 
 def first_hour_bars(session):
@@ -45,7 +71,7 @@ def levels(h1, l1, last, m):
             'big_tier': tier, 'big_rate': BIG_RATES[tier], 'big_pts': BIG_K*m}
 
 
-def message(session, lv, bar_time):
+def message(session, lv, bar_time, v1d=None):
     tier = ('منخفض', 'عادي', 'مرتفع ⚡')[lv['big_tier']]
     return "\n".join([
         f"⏱️ SPX بعد الساعة الأولى — {session.isoformat()}",
@@ -55,6 +81,7 @@ def message(session, lv, bar_time):
         f"أحد طرفي الساعة الأولى يبقى قمة أو قاع اليوم في {P_ONE_HOLDS}% من الأيام.",
         f"خطر حركة كبيرة بقية اليوم (≥ {lv['big_pts']:.0f} نقطة من الآن): {tier} — {lv['big_rate']}% "
         f"(الساعة الأولى {lv['r1']:.2f} من الحركة المتوقعة)",
+        *vix1d_line(v1d),
         "",
         f"آخر شمعة {bar_time.strftime('%H:%M')} نيويورك = {bar_time.astimezone(RIYADH).strftime('%H:%M')} الرياض | "
         "المصدر Yahoo (قد يتأخر). نسب 2025–2026 خارج عينة التدريب، ليست ضمانًا.",
@@ -76,8 +103,9 @@ def build(now=None):
     vix = last_close('^VIX', session)[1]
     m = pc*vix/100/math.sqrt(252)
     lv = levels(max(b[1] for b in bars), min(b[2] for b in bars), bars[-1][3], m)
+    lv['vix1d'] = v1d = vix1d_now()
     print('FIRST_HOUR_JSON ' + json.dumps({'session': session.isoformat(), **lv}))
-    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]))
+    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d)
 
 
 def score(fh, high, low, close):
