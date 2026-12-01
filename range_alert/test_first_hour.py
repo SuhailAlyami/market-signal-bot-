@@ -78,6 +78,24 @@ class Vix1dTests(unittest.TestCase):
         hi = F.vix1d_line(20.0)[0]
         self.assertIn('انفجار محتمل', hi); self.assertIn('62%', hi); self.assertIn('34%', hi)
 
+    def test_vix1d_now_rejects_stale_previous_session_and_failures(self):
+        from datetime import datetime, timezone
+        def chart(ts_vals):
+            return lambda sym, q: {'timestamp': [int(t.timestamp()) for t, _ in ts_vals],
+                                   'indicators': {'quote': [{'close': [v for _, v in ts_vals]}]}}
+        now = datetime(2026, 12, 1, 15, 40, tzinfo=timezone.utc)                      # 10:40 NY
+        fresh = [(datetime(2026, 12, 1, 15, 25, tzinfo=timezone.utc), 13.5)]
+        self.assertEqual(F.vix1d_now(now, chart=chart(fresh)), 13.5)
+        yday = [(datetime(2026, 11, 30, 20, 55, tzinfo=timezone.utc), 39.0)]        # previous session's close spike
+        self.assertIsNone(F.vix1d_now(now, chart=chart(yday)))
+        old = [(datetime(2026, 12, 1, 14, 35, tzinfo=timezone.utc), 12.0)]          # same day but 65 min old
+        self.assertIsNone(F.vix1d_now(now, chart=chart(old)))
+        future = [(datetime(2026, 12, 1, 16, 30, tzinfo=timezone.utc), 50.0)]       # after `now`: ignored (replays)
+        self.assertIsNone(F.vix1d_now(now, chart=chart(future)))
+        self.assertIsNone(F.vix1d_now(now, chart=chart([])))
+        def boom(sym, q): raise OSError('down')
+        self.assertIsNone(F.vix1d_now(now, chart=boom))
+
 
 
 if __name__ == '__main__':
