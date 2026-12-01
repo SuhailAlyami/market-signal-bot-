@@ -28,12 +28,23 @@ V1D_CUTS = (9.36, 12.79)
 V1D_RATES = ((29, 3, 39), (39, 17, 50), (62, 34, 71))   # (P>=25 pts %, P>=50 pts %, median range pts) per tercile
 
 
-def vix1d_now():
-    """Latest ^VIX1D value from today's 5-minute bars, or None (the line is then omitted)."""
+def vix1d_now(now, max_age_min=30, chart=None):
+    """Latest ^VIX1D value from a 5-minute bar of the same NY session, at most max_age_min old at `now`.
+    Returns None (the line is omitted) on stale, previous-session, missing or failed data."""
+    if now.tzinfo is None:          # a naive datetime is taken as UTC (build() always passes an aware one)
+        now = now.replace(tzinfo=timezone.utc)
     try:
-        r = yahoo_chart('^VIX1D', 'interval=5m&range=1d')
-        vals = [c for c in r['indicators']['quote'][0]['close'] if c]
-        return vals[-1] if vals else None
+        r = (chart or yahoo_chart)('^VIX1D', 'interval=5m&range=1d')
+        session = now.astimezone(NY).date()
+        bars = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close'])
+                if c and datetime.fromtimestamp(t, timezone.utc) <= now]
+        if not bars:
+            return None
+        t, c = bars[-1]
+        if t.astimezone(NY).date() != session or (now - t).total_seconds() > max_age_min*60:
+            print('VIX1D_STALE', t.isoformat(), file=sys.stderr)
+            return None
+        return c
     except Exception as e:  # noqa: BLE001  (optional line)
         print('VIX1D_UNAVAILABLE', e, file=sys.stderr)
         return None
@@ -103,7 +114,7 @@ def build(now=None):
     vix = last_close('^VIX', session)[1]
     m = pc*vix/100/math.sqrt(252)
     lv = levels(max(b[1] for b in bars), min(b[2] for b in bars), bars[-1][3], m)
-    lv['vix1d'] = v1d = vix1d_now()
+    lv['vix1d'] = v1d = vix1d_now(now)
     print('FIRST_HOUR_JSON ' + json.dumps({'session': session.isoformat(), **lv}))
     return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d)
 
