@@ -15,7 +15,7 @@ def yahoo(sym):
     r = json.loads(get(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1=1262304000&period2=1800000000'))['chart']['result'][0]
     q = r['indicators']['quote'][0]
     return {datetime.fromtimestamp(t, timezone.utc).astimezone(NY).date().isoformat(): (q['open'][i], q['high'][i], q['low'][i], q['close'][i])
-            for i, t in enumerate(r['timestamp']) if None not in (q['open'][i], q['close'][i])}
+            for i, t in enumerate(r['timestamp']) if None not in (q['open'][i], q['high'][i], q['low'][i], q['close'][i])}
 spx, vix = yahoo('%5EGSPC'), {d: v[3] for d, v in yahoo('%5EVIX').items()}
 days = [d for d in sorted(spx) if d in vix]
 rows = []

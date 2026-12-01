@@ -68,6 +68,17 @@ class GexTests(unittest.TestCase):
         self.assertEqual(D.gex_line(None, 100.0), [])
         self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
 
+    def test_gex_default_network_path(self):
+        from datetime import date
+        from unittest import mock
+        body = b"date,price,dix,gex\n2026-11-27,7297,0.44,3000000000\n"
+        resp = mock.MagicMock(); resp.read.return_value = body
+        with mock.patch('urllib.request.urlopen', return_value=resp) as u:
+            self.assertEqual(D.gex_prev(date(2026, 11, 30)), ('2026-11-27', 3e9))
+            self.assertIn('squeezemetrics.com', u.call_args[0][0].full_url)
+        with mock.patch('urllib.request.urlopen', side_effect=OSError('down')):
+            self.assertIsNone(D.gex_prev(date(2026, 11, 30)))
+
 
 class GapCallTests(unittest.TestCase):
     def test_direction_buckets(self):
