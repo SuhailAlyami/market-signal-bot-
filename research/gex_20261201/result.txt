@@ -1,0 +1,20 @@
+rows 3764 2011-05-03 2026-11-30
+GEX tercile cuts (2011-2018): 1.56e+09 / 2.71e+09
+train 2011-18
+   GEX low   n= 592 explosion  39% | median range 1.05 m
+   GEX mid   n= 592 explosion  23% | median range 0.84 m
+   GEX high  n= 592 explosion  14% | median range 0.70 m
+   GEX < 0   n= 129 explosion  42% | median range 1.12 m
+   GEX > 0   n=1647 explosion  24% | median range 0.83 m
+test 2019-26
+   GEX low   n= 484 explosion  34% | median range 1.03 m
+   GEX mid   n= 232 explosion  22% | median range 0.84 m
+   GEX high  n=1272 explosion  15% | median range 0.74 m
+   GEX < 0   n= 214 explosion  36% | median range 1.11 m
+   GEX > 0   n=1774 explosion  19% | median range 0.78 m
+within VIX terciles (test 2019-26): explosion rate by GEX low / high tercile
+   VIX low  GEX low: n=   0 explosion   0% | median range 0.00 m || GEX high: n= 157 explosion  13% | median range 0.72 m
+   VIX mid  GEX low: n=  25 explosion  36% | median range 1.04 m || GEX high: n= 496 explosion  15% | median range 0.72 m
+   VIX high GEX low: n= 459 explosion  34% | median range 1.03 m || GEX high: n= 619 explosion  15% | median range 0.76 m
+walk-forward AUC 2019-26 VIX+chg+gap : 0.591
+walk-forward AUC 2019-26 + GEX       : 0.650
