@@ -11,12 +11,20 @@ NY = ZoneInfo('America/New_York')
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60).read()
 gex = {r['date']: float(r['gex']) for r in csv.DictReader(io.StringIO(get('https://squeezemetrics.com/monitor/static/DIX.csv').decode()))}
-def yahoo(sym):
+def yahoo(sym, need=('open', 'high', 'low', 'close')):
+    """Daily bars keyed by NY session date. Yahoo stamps daily index bars at the 09:30 NY open; a bar stamped at
+    00:00 UTC (seen for some symbols) is keyed by its UTC date so it is never shifted to the previous day."""
     r = json.loads(get(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1=1262304000&period2=1800000000'))['chart']['result'][0]
     q = r['indicators']['quote'][0]
-    return {datetime.fromtimestamp(t, timezone.utc).astimezone(NY).date().isoformat(): (q['open'][i], q['high'][i], q['low'][i], q['close'][i])
-            for i, t in enumerate(r['timestamp']) if None not in (q['open'][i], q['close'][i])}
-spx, vix = yahoo('%5EGSPC'), {d: v[3] for d, v in yahoo('%5EVIX').items()}
+    out = {}
+    for i, t in enumerate(r['timestamp']):
+        if None in (q[k][i] for k in need):
+            continue
+        u = datetime.fromtimestamp(t, timezone.utc)
+        d = (u.date() if (u.hour, u.minute) == (0, 0) else u.astimezone(NY).date()).isoformat()
+        out[d] = tuple(q[k][i] for k in ('open', 'high', 'low', 'close'))
+    return out
+spx, vix = yahoo('%5EGSPC'), {d: v[3] for d, v in yahoo('%5EVIX', need=('close',)).items()}   # VIX: close only
 days = [d for d in sorted(spx) if d in vix]
 rows = []
 for i in range(2, len(days)):
