@@ -225,6 +225,19 @@ class BreadthCollectionTests(unittest.TestCase):
             self.assertEqual(cov['missing'], [{'day': '2026-11-06', 'symbols': ['JPM']}])
             self.assertEqual(r['per_symbol']['JPM']['incomplete'][0]['reason'], 'incomplete_regular_grid')
 
+    def test_documented_gap_reported_but_does_not_fail_and_others_still_fail(self):
+        with tempfile.TemporaryDirectory() as d:
+            c.run_breadth(self.fetched(drop={'JPM': {('2026-11-06', 50)}}), Path(d))
+            store = json.loads((Path(d)/'breadth5m/bars5m.json').read_text())
+            known = {'2026-11-06': {'symbols': ['JPM'], 'reason': 'test'}}
+            cov = c.verify_breadth(store, known_gaps=known)
+            self.assertTrue(cov['ok'])
+            self.assertEqual(cov['synchronized_days'], ['2026-11-05'])             # still excluded, never filled
+            self.assertEqual(cov['known_gaps'], [{'day': '2026-11-06', 'symbols': ['JPM'], 'reason': 'test'}])
+            self.assertFalse(c.verify_breadth(store, known_gaps={})['ok'])
+            other = {'2026-11-06': {'symbols': ['TSLA'], 'reason': 'wrong symbol'}}
+            self.assertFalse(c.verify_breadth(store, known_gaps=other)['ok'])
+
     def test_fetch_failure_recorded_and_reported(self):
         with tempfile.TemporaryDirectory() as d:
             r = c.run_breadth(self.fetched(fail='TSLA'), Path(d))

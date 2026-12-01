@@ -1,0 +1,6 @@
+{
+ "2026-11-27": {
+  "symbols": ["BRK-B", "JPM"],
+  "reason": "Early-close session (13:00 NY). Yahoo's 5m data for these symbols never had the complete grid, and the day left Yahoo's 5-day window, so it cannot be refetched. The day stays excluded from synchronized_days; it is not filled or invented."
+ }
+}
