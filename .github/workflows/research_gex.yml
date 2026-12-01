@@ -1,0 +1,22 @@
+name: research-gex
+# One-off research run (needs squeezemetrics.com, not reachable from the dev sandbox). Results in the job log.
+on:
+  push:
+    branches: ['research/gex-*']
+    paths: ['research/gex_20261201/**', '.github/workflows/research_gex.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy scikit-learn
+      - run: python research/gex_20261201/gex_test.py | tee result.txt
