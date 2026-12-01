@@ -3,6 +3,7 @@ name: range-alert
 # the cache key makes only the first successful run of each New York day send.
 on:
   schedule:
+    - cron: '13 5,8 * * 1-5'    # early slots: the gate waits until 08:40 NY (or relays)
     - cron: '13 10 * * 1-5'   # 13:13 Riyadh
     - cron: '13 11 * * 1-5'   # 14:13 Riyadh
   workflow_dispatch:
@@ -12,13 +13,36 @@ on:
         type: boolean
         default: false
 permissions:
+  actions: write    # gate relay: start a fresh run before the 6 h job limit
   issues: write     # notification fallback when Telegram fails
   contents: write   # only to store each sent call on branch data/daily-calls (scored in the evening)
 concurrency:
   group: range-alert
   cancel-in-progress: false
 jobs:
+  gate:
+    if: ${{ !inputs.force }}
+    # Waits (or relays to a fresh run) until 08:40 NY, because GitHub cron can start hours early or late.
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q exchange_calendars==4.13.2
+      - id: g
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -u range_alert/wait_gate.py range_alert.yml 08:40
   alert:
+    needs: gate
+    if: ${{ always() && (inputs.force || needs.gate.outputs.go == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

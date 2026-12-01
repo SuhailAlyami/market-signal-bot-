@@ -4,17 +4,40 @@ name: first-hour
 # 10:32 and 12:30 New York and the cache key sends once per day.
 on:
   schedule:
+    - cron: '40 8,11 * * 1-5'   # early slots: the gate waits until 10:40 NY (or relays)
     - cron: '40 14 * * 1-5'   # 10:40 NY in summer (EDT)
     - cron: '40 15 * * 1-5'   # 10:40 NY in winter (EST)
   workflow_dispatch:
 permissions:
+  actions: write    # gate relay: start a fresh run before the 6 h job limit
   contents: write   # only to store the sent forecast on branch data/daily-calls (scored in the evening)
   issues: write     # notification fallback when Telegram fails
 concurrency:
   group: first-hour
   cancel-in-progress: false
 jobs:
+  gate:
+    # Waits (or relays to a fresh run) until 10:40 NY, because GitHub cron can start hours early or late.
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q exchange_calendars==4.13.2
+      - id: g
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -u range_alert/wait_gate.py first_hour.yml 10:40
   update:
+    needs: gate
+    if: ${{ needs.gate.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
