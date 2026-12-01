@@ -31,6 +31,8 @@ V1D_RATES = ((29, 3, 39), (39, 17, 50), (62, 34, 71))   # (P>=25 pts %, P>=50 pt
 def vix1d_now(now, max_age_min=30, chart=None):
     """Latest ^VIX1D value from a 5-minute bar of the same NY session, at most max_age_min old at `now`.
     Returns None (the line is omitted) on stale, previous-session, missing or failed data."""
+    if now.tzinfo is None:          # a naive datetime is taken as UTC (build() always passes an aware one)
+        now = now.replace(tzinfo=timezone.utc)
     try:
         r = (chart or yahoo_chart)('^VIX1D', 'interval=5m&range=1d')
         session = now.astimezone(NY).date()

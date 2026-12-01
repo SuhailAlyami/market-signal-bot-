@@ -86,6 +86,7 @@ class Vix1dTests(unittest.TestCase):
         now = datetime(2026, 12, 1, 15, 40, tzinfo=timezone.utc)                      # 10:40 NY
         fresh = [(datetime(2026, 12, 1, 15, 25, tzinfo=timezone.utc), 13.5)]
         self.assertEqual(F.vix1d_now(now, chart=chart(fresh)), 13.5)
+        self.assertEqual(F.vix1d_now(now.replace(tzinfo=None), chart=chart(fresh)), 13.5)   # naive = UTC
         yday = [(datetime(2026, 11, 30, 20, 55, tzinfo=timezone.utc), 39.0)]        # previous session's close spike
         self.assertIsNone(F.vix1d_now(now, chart=chart(yday)))
         old = [(datetime(2026, 12, 1, 14, 35, tzinfo=timezone.utc), 12.0)]          # same day but 65 min old
