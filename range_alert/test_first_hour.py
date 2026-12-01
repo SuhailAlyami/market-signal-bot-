@@ -70,5 +70,15 @@ class FirstHourTests(unittest.TestCase):
         self.assertEqual(F.record_lines(None, {}, '2026-12-25'), [])
 
 
+class Vix1dTests(unittest.TestCase):
+    def test_tiers(self):
+        self.assertEqual(F.vix1d_line(None), [])
+        self.assertIn('هادئ', F.vix1d_line(8.0)[0])
+        self.assertIn('متوسط', F.vix1d_line(10.0)[0])
+        hi = F.vix1d_line(20.0)[0]
+        self.assertIn('انفجار محتمل', hi); self.assertIn('62%', hi); self.assertIn('34%', hi)
+
+
+
 if __name__ == '__main__':
     unittest.main()
