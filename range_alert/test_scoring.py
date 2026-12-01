@@ -54,6 +54,21 @@ class PlanTests(unittest.TestCase):
         self.assertIn('صفقة واحدة فقط', lo)
 
 
+class GexTests(unittest.TestCase):
+    def test_gex_previous_session_only_and_tiers(self):
+        from datetime import date
+        csv_text = "date,price,dix,gex\n2026-11-25,7183,0.45,900000000\n2026-11-27,7297,0.44,-500000000\n"
+        self.assertEqual(D.gex_prev(date(2026, 11, 30), fetch=lambda: csv_text), ('2026-11-27', -5e8))
+        self.assertIsNone(D.gex_prev(date(2026, 12, 1), fetch=lambda: csv_text))      # 11-30 missing: stale -> None
+        self.assertIsNone(D.gex_prev(date(2026, 12, 1), fetch=lambda: 1/0))          # failure -> None
+        self.assertEqual(D.gex_tier(-1)[0], 'neg'); self.assertEqual(D.gex_tier(1e9)[0], 'low')
+        self.assertEqual(D.gex_tier(2e9)[0], 'mid'); self.assertEqual(D.gex_tier(5e9)[0], 'high')
+        line = D.gex_line(('2026-11-27', -5e8), 100.0)[0]
+        self.assertIn('سالبة', line); self.assertIn('36%', line); self.assertIn('75', line)
+        self.assertEqual(D.gex_line(None, 100.0), [])
+        self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
+
+
 class GapCallTests(unittest.TestCase):
     def test_direction_buckets(self):
         self.assertEqual(D.gap_direction(-0.6)[0:3:2], ('down', 90))
