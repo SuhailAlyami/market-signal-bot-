@@ -1,0 +1,73 @@
+name: or30-sweep
+# SPX opening-range (30 min) sweep + CISD reversal, wide-open filter (or30_sweep.py). One Telegram alert a day at most,
+# decided between 10:00 and 11:30 NY. Several slots because GitHub cron often starts late; the gate waits for 09:58 NY
+# (or relays to a fresh run) and the cache key lets only one run per day finish the session.
+on:
+  schedule:
+    - cron: '58 8,11 * * 1-5'   # early slots: gate waits until 09:58 NY (or relays)
+    - cron: '58 13 * * 1-5'     # 09:58 NY summer (EDT)
+    - cron: '58 14 * * 1-5'     # 09:58 NY winter (EST)
+    - cron: '20 15 * * 1-5'     # late backup (still inside the 10:00-11:30 window in winter)
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+  issues: write
+concurrency:
+  group: or30-sweep
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q exchange_calendars==4.13.2
+      - id: g
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -u range_alert/wait_gate.py or30_sweep.yml 09:58
+  live:
+    needs: gate
+    if: ${{ needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: day
+        run: echo "ny=$(TZ=America/New_York date +%F)" >> "$GITHUB_OUTPUT"
+      - id: done
+        uses: actions/cache/restore@v4
+        with:
+          path: .or30-done
+          key: or30-${{ steps.day.outputs.ny }}
+      - uses: actions/setup-python@v5
+        if: steps.done.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+      - if: steps.done.outputs.cache-hit != 'true'
+        run: pip install -q exchange_calendars==4.13.2
+      - if: steps.done.outputs.cache-hit != 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python -u or30_sweep.py | tee out.txt
+          grep -q -E 'OR30_SENT|OR30_NO_TRADE|OR30_STALE|NO_SESSION_TODAY' out.txt && echo ok > .or30-done || true
+      - if: steps.done.outputs.cache-hit != 'true' && hashFiles('.or30-done') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .or30-done
+          key: or30-${{ steps.day.outputs.ny }}
