@@ -163,5 +163,5 @@ test('breakout alert is sent exactly once: only on the tick after the entry bar 
   for (let m = -10; m <= 30; m += 5) if (await W.breakoutAlert(new Date(entryEnd.getTime() + m * 6e4 + 6e4), f)) sent++;
   assert.equal(sent, 1);
   const msg = await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4 * 4), f);
-  assert.ok(msg.includes('شراء') && msg.includes('وقف') && msg.includes('هدف'));
+  assert.ok(msg.includes('للمراقبة فقط') && msg.includes('وقف') && msg.includes('هدف'));
 });
