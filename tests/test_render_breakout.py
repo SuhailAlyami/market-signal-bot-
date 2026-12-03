@@ -42,7 +42,7 @@ class BreakoutTests(unittest.TestCase):
             st2 = R.State(os.path.join(d, 's.json'))            # restart: state reloaded, nothing resent
             R.check(entry_end + timedelta(minutes=3), st2, lambda t: sent.append(t) or True, fetch=lambda now: B)
             self.assertEqual(len(sent), 1)
-        self.assertIn('شراء', sent[0]); self.assertIn('وقف', sent[0]); self.assertIn('هدف', sent[0])
+        self.assertIn('للمراقبة فقط', sent[0]); self.assertIn('لأعلى', sent[0]); self.assertIn('وقف', sent[0]); self.assertIn('هدف', sent[0])
 
     def test_holiday_and_outside_hours_do_nothing(self):
         boom = lambda now: (_ for _ in ()).throw(AssertionError('must not fetch'))

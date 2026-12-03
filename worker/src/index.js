@@ -221,11 +221,11 @@ export async function breakoutAlert(now, fetcher = fetch) {
   const fresh = breakoutTrades(B).filter(x => { const end = x.entryT.getTime() + 5 * 6e4; return end > now.getTime() - 6 * 6e4 && end <= now.getTime() - 6e4; });
   if (!fresh.length) return null;
   const x = fresh[0], spx = v => (v * 10).toFixed(0);
-  return [`🎯 كسر صندوق مع حجم — ${x.d > 0 ? 'شراء 📈' : 'بيع 📉'} (كاشف تحت الاختبار)`,
+  return [`👀 للمراقبة فقط — ليس توصية دخول: كسر صندوق مع حجم ${x.d > 0 ? 'لأعلى 📈' : 'لأسفل 📉'}`,
     `SPY: دخول ${x.e.toFixed(2)} | وقف ${x.stop.toFixed(2)} | هدف ${x.tgt.toFixed(2)} (1.5 × المخاطرة)`,
     `≈ SPX: دخول ${spx(x.e)} | وقف ${spx(x.stop)} | هدف ${spx(x.tgt)}`,
     `الحجم ${x.volX.toFixed(1)}× المتوسط | شمعة ${riyadh(x.entryT)}–${riyadh(new Date(x.entryT.getTime() + 3e5))} الرياض | خروج بعد ساعة كحد أقصى`,
-    'البحث: +0.10R على بيانات جديدة (54% ربح)، غير مثبت إحصائيًا بعد. حجم صغير، ويُقيَّم كل مساء.'].join('\n');
+    'غير مثبت، وأخطأ حيًا (3 ديسمبر). لم يُختبر على أسعار عقود الخيارات: لا تتداول به 0DTE.'].join('\n');
 }
 export function breakoutRecord(B) {
   const days = BYDAY(B), all = [];
