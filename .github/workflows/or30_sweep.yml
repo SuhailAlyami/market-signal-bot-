@@ -61,7 +61,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
+          TELEGRAM_NOTIFY: 'on'   # تنبيه or30 يُرسل دائمًا بغض النظر عن مفتاح الصمت العام
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python -u or30_sweep.py | tee out.txt
