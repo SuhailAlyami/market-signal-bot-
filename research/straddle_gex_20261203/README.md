@@ -6,3 +6,10 @@ at 10:30, SPX 7376.5, VIX1D 12.05). 1 pt cost. Data: Yahoo ^GSPC/^VIX1D 1h (bar 
 Result (results.txt): all days ~0. Prior-day GEX < 0: 2025 n=9 +44 (CI includes 0), 2026 n=11 +28 CI[+1,+55].
 GEX high days: negative. Several subsets were inspected (multiple testing), calibration is a single point, so NOT proven.
 Next: collect real 10:30 SPXW ATM straddle prices daily (IBKR) to test whether K differs on low-GEX / high-VIX1D days.
+
+## 2026-12-04 follow-ups (negative / not proven)
+- 10:30 momentum by GEX tier: no consistent effect.
+- High-GEX last-30-min fade of the day's move: +2.4 pts (2025), +1.5 (2026), win 60%, but reversed in 2024 (Yahoo 1h); ~2 pts is below 0DTE option costs.
+- Pin to round strikes (25/50/100) on high-GEX afternoons: none.
+- Open-gap continuation 2011-26 looked strong from ^GSPC 09:30 "open", but that open is stale (unopened components); with a
+  tradeable 09:35/09:40/10:00 entry the sign flips between 2025 (-) and 2026 (+): artifact, no edge.
