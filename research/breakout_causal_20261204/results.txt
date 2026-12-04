@@ -1,0 +1,28 @@
+## box-edge entry (as in render_breakout.trades), Dukascopy 5m, first/day
+VOL=0
+first/day 2025 n=247 avgR +0.001 CI[-0.106,+0.108] win 48%
+first/day 2026 n=216 avgR -0.017 CI[-0.123,+0.089] win 50%
+all       2025 n=1004 avgR -0.009 CI[-0.062,+0.044] win 47%
+all       2026 n=860 avgR -0.053 CI[-0.108,+0.003] win 45%
+VOL=1.0
+first/day 2025 n=245 avgR +0.078 CI[-0.038,+0.195] win 49%
+first/day 2026 n=212 avgR +0.215 CI[+0.100,+0.330] win 59%
+all       2025 n=608 avgR +0.059 CI[-0.014,+0.131] win 48%
+all       2026 n=476 avgR +0.118 CI[+0.040,+0.197] win 52%
+VOL=2.0
+first/day 2025 n=76 avgR +0.273 CI[+0.053,+0.493] win 54%
+first/day 2026 n=66 avgR +0.294 CI[+0.061,+0.526] win 61%
+all       2025 n=100 avgR +0.292 CI[+0.106,+0.478] win 57%
+all       2026 n=84 avgR +0.208 CI[+0.004,+0.411] win 55%
+## entry at close of breakout bar (live alert timing)
+2025 SPX pts n=76 avg +1.19 CI[-3.40,+5.77] win 46%
+2025 option est n=76 avg +0.26 pts CI[-2.79,+3.31] win 37%  avg premium 10.6  return/premium +2%
+2026 SPX pts n=66 avg -0.44 CI[-3.03,+2.15] win 47%
+2026 option est n=66 avg -1.76 pts CI[-3.23,-0.29] win 36%  avg premium 10.7  return/premium -16%
+## causal 1m entry with pro-rated volume
+VOL=1.0 2025 n=245 avgR -0.037 CI[-0.143,+0.069] win 43% avg pts +0.44
+VOL=1.0 2026 n=211 avgR +0.071 CI[-0.037,+0.178] win 54% avg pts +1.12
+VOL=1.5 2025 n=171 avgR -0.083 CI[-0.205,+0.038] win 41% avg pts +0.46
+VOL=1.5 2026 n=140 avgR +0.021 CI[-0.112,+0.153] win 48% avg pts +0.80
+VOL=2.0 2025 n=93 avgR -0.009 CI[-0.170,+0.153] win 43% avg pts +1.15
+VOL=2.0 2026 n=77 avgR -0.071 CI[-0.239,+0.098] win 39% avg pts -0.09

@@ -225,7 +225,7 @@ export async function breakoutAlert(now, fetcher = fetch) {
     `SPY: دخول ${x.e.toFixed(2)} | وقف ${x.stop.toFixed(2)} | هدف ${x.tgt.toFixed(2)} (1.5 × المخاطرة)`,
     `≈ SPX: دخول ${spx(x.e)} | وقف ${spx(x.stop)} | هدف ${spx(x.tgt)}`,
     `الحجم ${x.volX.toFixed(1)}× المتوسط | شمعة ${riyadh(x.entryT)}–${riyadh(new Date(x.entryT.getTime() + 3e5))} الرياض | خروج بعد ساعة كحد أقصى`,
-    'غير مثبت، وأخطأ حيًا (3 ديسمبر). لم يُختبر على أسعار عقود الخيارات: لا تتداول به 0DTE.'].join('\n');
+    'بلا ميزة: عند الدخول بعد إغلاق الشمعة (كما يصلك التنبيه) كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط.'].join('\n');
 }
 export function breakoutRecord(B) {
   const days = BYDAY(B), all = [];
