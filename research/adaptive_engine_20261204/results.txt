@@ -1,0 +1,119 @@
+== train 2025 -> test 2026: long_close,short_close,long_60,short_60
+tests 15692 train candidates t>= 2.5 : 35
+     T=11:30 {'gap': 'lo', 'last30': 'lo'} long_close: train n=28 +23.30 t=3.5 | test n=34 -3.90 t=-0.6
+     T=11:30 {'last30': 'lo', 'rvq': 'hi'} long_close: train n=29 +21.18 t=3.5 | test n=36 -0.82 t=-0.2
+     T=11:30 {'last30': 'lo', 'rvq': 'hi'} long_60: train n=29 +9.02 t=3.3 | test n=36 -2.67 t=-0.7
+     T=11:30 {'mv': 'mid', 'dow': '4'} long_close: train n=18 +21.68 t=3.0 | test n=12 -8.86 t=-1.2
+     T=12:30 {'last30': 'lo', 'rng': 'lo'} long_60: train n=27 +4.21 t=3.0 | test n=32 -0.65 t=-0.3
+     T=14:30 {'gap': 'lo', 'mv': 'mid'} long_60: train n=23 +5.83 t=3.0 | test n=35 -0.87 t=-0.5
+     T=14:30 {'mv': 'mid', 'rvq': 'hi'} long_60: train n=22 +6.41 t=3.0 | test n=23 -6.16 t=-2.2
+     T=11:30 {'gap': 'mid', 'rvq': 'hi'} long_close: train n=24 +16.68 t=3.0 | test n=27 -5.15 t=-1.0
+     T=11:30 {'orng': 'inside', 'dow': '4'} long_60: train n=19 +12.06 t=3.0 | test n=15 -4.03 t=-1.5
+     T=10:30 {'gap': 'lo', 'mv': 'mid'} long_close: train n=27 +20.70 t=3.0 | test n=28 +4.30 t=1.0
+     T=11:30 {'last30': 'lo', 'orng': 'inside'} long_close: train n=36 +14.79 t=3.0 | test n=27 -4.30 t=-0.7
+     T=11:30 {'v1d': 'hi', 'dow': '3'} short_close: train n=16 +31.97 t=2.9 | test n=13 -13.25 t=-1.1
+     T=10:30 {'mv': 'lo', 'posr': 'mid'} short_60: train n=19 +13.60 t=2.9 | test n=15 -1.36 t=-0.2
+     T=10:30 {'mv': 'lo', 'last30': 'mid'} short_60: train n=19 +13.05 t=2.9 | test n=18 -12.30 t=-2.8
+     T=10:30 {'v1d': 'hi', 'dow': '3'} short_close: train n=16 +41.52 t=2.9 | test n=10 -12.81 t=-0.9
+     T=11:30 {'mv': 'mid', 'last30': 'lo'} long_close: train n=30 +13.99 t=2.8 | test n=24 -9.90 t=-1.5
+     T=11:30 {'orng': 'inside', 'dow': '4'} long_close: train n=19 +19.84 t=2.8 | test n=15 -14.04 t=-2.3
+     T=10:30 {'v1d': 'lo', 'gap': 'lo'} long_close: train n=18 +10.89 t=2.8 | test n=35 -2.58 t=-0.7
+     T=11:30 {'last30': 'mid', 'orng': 'inside'} long_60: train n=32 +4.81 t=2.8 | test n=22 -4.24 t=-1.7
+     T=11:30 {'gap': 'mid', 'rvq': 'hi'} long_60: train n=24 +9.20 t=2.8 | test n=27 -3.56 t=-1.0
+     T=11:30 {'rng': 'mid', 'orng': 'inside'} long_60: train n=29 +8.36 t=2.7 | test n=25 +1.40 t=0.5
+     T=11:30 {'orng': 'inside'} long_60: train n=87 +4.23 t=2.7 | test n=75 +0.95 t=0.6
+     T=10:30 {'last30': 'hi', 'dow': '1'} long_close: train n=15 +13.07 t=2.7 | test n=15 -4.69 t=-0.5
+     T=12:30 {'rvq': 'hi', 'pdl': 'above_pdh'} long_60: train n=17 +5.20 t=2.7 | test n=24 +3.94 t=2.0
+     T=11:30 {'gap': 'lo', 'orng': 'inside'} long_60: train n=26 +9.33 t=2.6 | test n=31 -0.00 t=-0.0
+     T=11:30 {'rvq': 'hi', 'rng': 'lo'} long_close: train n=15 +7.80 t=2.6 | test n=20 -5.37 t=-1.0
+     T=14:30 {'v1d': 'hi', 'gap': 'hi'} short_close: train n=22 +14.87 t=2.6 | test n=15 +4.81 t=0.9
+     T=13:30 {'gap': 'hi', 'last30': 'hi'} short_close: train n=24 +14.21 t=2.6 | test n=23 -4.11 t=-0.8
+     T=10:30 {'gap': 'lo', 'rng': 'lo'} long_60: train n=20 +4.79 t=2.6 | test n=23 -3.66 t=-1.0
+     T=11:30 {'rvq': 'hi', 'orng': 'inside'} long_60: train n=38 +6.51 t=2.6 | test n=37 +0.99 t=0.5
+     T=14:30 {'rvq': 'hi', 'rng': 'hi'} short_close: train n=46 +8.75 t=2.6 | test n=37 -0.61 t=-0.2
+     T=13:30 {'v1d': 'mid', 'mv': 'mid'} short_close: train n=24 +8.92 t=2.6 | test n=28 +2.84 t=0.7
+     T=10:30 {'rvq': 'mid', 'dow': '3'} short_close: train n=18 +34.22 t=2.6 | test n=10 -1.11 t=-0.2
+     T=11:30 {'v1d': 'hi', 'orng': 'inside'} long_60: train n=26 +10.01 t=2.5 | test n=24 +0.71 t=0.2
+     T=11:30 {'mv': 'mid', 'orng': 'inside'} long_60: train n=55 +5.01 t=2.5 | test n=54 +1.12 t=0.6
+survivors (test t>=2, n>=8): 0 of 35
+== train 2026 -> test 2025: long_close,short_close,long_60,short_60
+tests 15668 train candidates t>= 2.5 : 65
+     T=14:30 {'v1d': 'lo', 'orng': 'above_or'} short_close: train n=35 +3.99 t=4.2 | test n=39 +0.05 t=0.0
+     T=12:30 {'mv': 'lo', 'rvq': 'lo'} short_60: train n=24 +8.27 t=3.8 | test n=35 +3.05 t=0.7
+     T=14:30 {'v1d': 'lo', 'pdl': 'above_pdh'} short_close: train n=34 +4.02 t=3.7 | test n=39 +0.02 t=0.0
+     T=14:30 {'rvq': 'hi', 'posr': 'mid'} short_60: train n=23 +7.23 t=3.7 | test n=18 -4.33 t=-1.1
+     T=14:30 {'v1d': 'hi', 'posr': 'mid'} short_60: train n=23 +6.74 t=3.6 | test n=16 -4.29 t=-1.0
+     T=14:30 {'v1d': 'lo', 'mv': 'hi'} short_close: train n=31 +3.68 t=3.5 | test n=28 +0.63 t=0.4
+     T=11:30 {'rng': 'mid', 'dow': '4'} short_close: train n=15 +18.38 t=3.5 | test n=18 -11.72 t=-1.4
+     T=12:30 {'rvq': 'lo', 'rng': 'mid'} short_60: train n=23 +6.10 t=3.4 | test n=31 -7.13 t=-0.8
+     T=12:30 {'mv': 'lo', 'rvq': 'lo'} short_close: train n=24 +16.20 t=3.4 | test n=35 -0.48 t=-0.1
+     T=12:30 {'rvq': 'lo', 'dow': '4'} short_60: train n=15 +8.97 t=3.3 | test n=23 +2.15 t=0.7
+     T=14:30 {'mv': 'lo', 'posr': 'mid'} short_60: train n=16 +7.16 t=3.3 | test n=18 -4.97 t=-1.7
+     T=14:30 {'mv': 'lo', 'pdl': 'inside'} short_60: train n=30 +6.52 t=3.3 | test n=45 +1.21 t=0.4
+     T=13:30 {'rvq': 'hi', 'posr': 'lo'} long_60: train n=19 +11.55 t=3.3 | test n=15 +0.34 t=0.1
+     T=10:30 {'v1d': 'lo', 'rng': 'mid'} long_60: train n=26 +7.07 t=3.2 | test n=18 -1.24 t=-0.6
+     T=12:30 {'v1d': 'hi', 'rvq': 'lo'} short_close: train n=26 +18.56 t=3.2 | test n=40 -10.04 t=-0.8
+     T=13:30 {'gap': 'hi', 'rng': 'hi'} long_60: train n=23 +9.72 t=3.2 | test n=27 -0.27 t=-0.1
+     T=13:30 {'gap': 'hi', 'mv': 'lo'} long_60: train n=16 +10.78 t=3.2 | test n=25 +0.23 t=0.1
+     T=12:30 {'last30': 'lo', 'rvq': 'lo'} short_close: train n=24 +15.79 t=3.1 | test n=29 -3.90 t=-0.5
+     T=10:30 {'gex': 'mid'} long_60: train n=16 +14.29 t=3.0 | test n=16 -7.69 t=-1.8
+     T=12:30 {'rvq': 'lo', 'posr': 'lo'} short_close: train n=28 +14.75 t=3.0 | test n=39 -0.27 t=-0.0
+     T=14:30 {'posr': 'mid', 'news': 'none'} short_60: train n=67 +3.29 t=3.0 | test n=42 -4.09 t=-2.2
+     T=13:30 {'mv': 'lo', 'pdl': 'inside'} long_60: train n=27 +5.22 t=2.9 | test n=34 -0.48 t=-0.1
+     T=14:30 {'v1d': 'lo', 'posr': 'hi'} short_close: train n=35 +3.63 t=2.9 | test n=42 -0.60 t=-0.4
+     T=10:30 {'last30': 'mid', 'rvq': 'hi'} long_60: train n=21 +12.61 t=2.9 | test n=18 -3.39 t=-0.9
+     T=12:30 {'pdl': 'below_pdl', 'orng': 'inside'} short_close: train n=17 +14.12 t=2.9 | test n=11 +7.44 t=0.8
+     T=14:30 {'rng': 'hi', 'posr': 'mid'} short_60: train n=17 +5.88 t=2.9 | test n=14 -5.69 t=-1.2
+     T=14:30 {'v1d': 'mid', 'dow': '3'} long_close: train n=21 +6.56 t=2.9 | test n=16 +2.61 t=0.6
+     T=12:30 {'dow': '4', 'mon': 'mid'} short_close: train n=35 +11.29 t=2.9 | test n=43 +0.33 t=0.1
+     T=14:30 {'v1d': 'lo', 'news': 'none'} short_close: train n=68 +2.77 t=2.9 | test n=69 -1.16 t=-0.9
+     T=13:30 {'rvq': 'hi', 'orng': 'below_or'} long_60: train n=18 +9.66 t=2.9 | test n=20 -5.95 t=-1.3
+     T=13:30 {'mv': 'lo', 'rvq': 'hi'} long_60: train n=21 +8.62 t=2.9 | test n=25 -4.52 t=-1.0
+     T=12:30 {'rvq': 'lo', 'dow': '4'} short_close: train n=15 +15.98 t=2.9 | test n=23 +2.84 t=0.5
+     T=12:30 {'rvq': 'lo', 'orng': 'below_or'} short_close: train n=24 +14.85 t=2.9 | test n=28 +0.65 t=0.1
+     T=12:30 {'rvq': 'mid', 'orng': 'above_or'} long_60: train n=25 +4.74 t=2.8 | test n=28 +0.63 t=0.2
+     T=14:30 {'posr': 'mid', 'mon': 'mid'} short_60: train n=67 +3.20 t=2.8 | test n=39 -2.23 t=-1.2
+     T=11:30 {'dow': '4', 'mon': 'mid'} short_close: train n=35 +14.66 t=2.8 | test n=43 -4.07 t=-0.7
+     T=14:30 {'v1d': 'lo', 'dow': '0'} short_close: train n=19 +4.24 t=2.8 | test n=16 -1.41 t=-0.6
+     T=12:30 {'v1d': 'hi', 'dow': '4'} short_close: train n=16 +18.55 t=2.7 | test n=24 -5.10 t=-0.6
+     T=10:30 {'v1d': 'hi', 'dow': '2'} short_close: train n=17 +26.01 t=2.7 | test n=20 -20.65 t=-0.9
+     T=14:30 {'gap': 'mid', 'pdl': 'inside'} short_60: train n=35 +5.37 t=2.7 | test n=51 -2.74 t=-1.3
+     T=13:30 {'v1d': 'mid', 'dow': '3'} long_close: train n=18 +8.77 t=2.7 | test n=15 +4.20 t=0.8
+     T=14:30 {'rvq': 'mid', 'dow': '3'} long_close: train n=21 +8.67 t=2.7 | test n=18 -3.84 t=-0.9
+     T=13:30 {'rvq': 'hi', 'orng': 'below_or'} long_close: train n=18 +14.86 t=2.7 | test n=20 -9.52 t=-1.5
+     T=13:30 {'gap': 'hi', 'rvq': 'hi'} long_60: train n=24 +8.10 t=2.7 | test n=19 -6.80 t=-2.1
+     T=12:30 {'rvq': 'lo'} short_close: train n=71 +7.77 t=2.7 | test n=110 -2.45 t=-0.5
+     T=14:30 {'posr': 'mid', 'orng': 'inside'} short_60: train n=42 +3.99 t=2.7 | test n=29 -3.31 t=-1.6
+     T=14:30 {'posr': 'mid'} short_60: train n=71 +2.93 t=2.7 | test n=45 -3.26 t=-1.8
+     T=10:30 {'v1d': 'lo', 'gap': 'hi'} long_60: train n=22 +8.03 t=2.7 | test n=23 -5.09 t=-2.5
+     T=14:30 {'rvq': 'hi', 'pdl': 'inside'} short_close: train n=30 +7.39 t=2.7 | test n=36 +5.38 t=1.3
+     T=12:30 {'rvq': 'lo', 'posr': 'mid'} short_60: train n=17 +7.17 t=2.6 | test n=31 -7.14 t=-0.8
+     T=14:30 {'gap': 'hi', 'posr': 'lo'} short_close: train n=16 +12.29 t=2.6 | test n=27 +6.78 t=1.3
+     T=11:30 {'v1d': 'hi', 'rvq': 'lo'} short_close: train n=20 +20.42 t=2.6 | test n=44 -1.64 t=-0.1
+     T=14:30 {'rvq': 'hi', 'gex': 'high'} short_60: train n=56 +4.14 t=2.6 | test n=56 +0.94 t=0.5
+     T=13:30 {'v1d': 'lo', 'mv': 'lo'} long_60: train n=17 +5.96 t=2.6 | test n=18 -1.67 t=-0.8
+     T=12:30 {'dow': '4'} short_close: train n=41 +9.21 t=2.6 | test n=49 -0.17 t=-0.0
+     T=10:30 {'mv': 'lo', 'last30': 'mid'} long_60: train n=23 +9.20 t=2.6 | test n=23 -13.28 t=-3.3
+     T=11:30 {'v1d': 'lo', 'last30': 'lo'} short_close: train n=17 +12.47 t=2.6 | test n=14 -6.55 t=-1.9
+     T=14:30 {'rvq': 'hi', 'orng': 'inside'} short_close: train n=20 +8.45 t=2.6 | test n=20 -3.04 t=-0.5
+     T=10:30 {'last30': 'mid', 'rng': 'hi'} long_60: train n=15 +9.34 t=2.6 | test n=13 -15.91 t=-2.8
+     T=14:30 {'v1d': 'lo', 'mv': 'lo'} short_60: train n=16 +4.26 t=2.5 | test n=17 +0.68 t=0.4
+     T=14:30 {'orng': 'inside', 'mon': 'mid'} short_60: train n=62 +4.66 t=2.5 | test n=50 -1.98 t=-1.3
+     T=12:30 {'gap': 'hi', 'posr': 'hi'} long_60: train n=28 +5.69 t=2.5 | test n=28 -4.37 t=-1.4
+     T=13:30 {'rvq': 'hi', 'posr': 'lo'} long_close: train n=19 +13.45 t=2.5 | test n=15 -3.87 t=-0.5
+     T=11:30 {'mv': 'hi', 'dow': '4'} short_close: train n=17 +16.08 t=2.5 | test n=13 +10.39 t=1.5
+     T=14:30 {'v1d': 'lo', 'rvq': 'hi'} short_60: train n=22 +4.23 t=2.5 | test n=19 -2.26 t=-2.0
+survivors (test t>=2, n>=8): 0 of 65
+== train 2025 -> test 2026: call_close,put_close,strad_close,call_60,put_60,strad_60
+tests 23538 train candidates t>= 2.5 : 3
+     T=10:30 {'gap': 'mid', 'rvq': 'hi'} call_close: train n=27 +11.00 t=2.9 | test n=28 -4.43 t=-1.6
+     T=10:30 {'mv': 'lo', 'posr': 'mid'} put_60: train n=19 +7.73 t=2.7 | test n=15 +2.93 t=0.5
+     T=10:30 {'mv': 'lo', 'last30': 'mid'} put_60: train n=19 +7.29 t=2.6 | test n=18 -5.39 t=-3.0
+survivors (test t>=2, n>=8): 0 of 3
+== train 2026 -> test 2025: call_close,put_close,strad_close,call_60,put_60,strad_60
+tests 23502 train candidates t>= 2.5 : 4
+     T=10:30 {'last30': 'mid', 'rvq': 'hi'} call_60: train n=21 +7.61 t=2.7 | test n=18 -1.56 t=-0.9
+     T=10:30 {'v1d': 'lo', 'rng': 'mid'} call_60: train n=26 +3.48 t=2.7 | test n=18 -1.34 t=-1.3
+     T=10:30 {'last30': 'mid', 'rng': 'hi'} call_close: train n=15 +15.83 t=2.5 | test n=13 -7.62 t=-1.1
+     T=10:30 {'v1d': 'lo', 'gap': 'hi'} call_60: train n=22 +4.70 t=2.5 | test n=23 -2.70 t=-3.1
+survivors (test t>=2, n>=8): 0 of 4
