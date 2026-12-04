@@ -19,3 +19,5 @@ Next: collect real 10:30 SPXW ATM straddle prices daily (IBKR) to test whether K
   (2026 -5.0 pts CI[-8.1,-1.8]); GEX<0 days +24 (2026, n=11) CI includes 0.
 - Selling the mirror (short iron butterfly, wings 10-60 pts, BS wings with put-skew x1.3, 1 pt cost): no edge in any
   year after costs (ifly_results.txt). 0DTE premium at 10:30 looks roughly fairly priced; no free lunch either side.
+
+- First-hour realized vol / VIX1D (q) as a straddle filter: no edge (2025 q>=1: +3.2 CI incl 0; 2026: -1.8). rv_iv_results.txt
