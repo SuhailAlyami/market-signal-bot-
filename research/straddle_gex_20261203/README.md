@@ -13,3 +13,9 @@ Next: collect real 10:30 SPXW ATM straddle prices daily (IBKR) to test whether K
 - Pin to round strikes (25/50/100) on high-GEX afternoons: none.
 - Open-gap continuation 2011-26 looked strong from ^GSPC 09:30 "open", but that open is stale (unopened components); with a
   tradeable 09:35/09:40/10:00 entry the sign flips between 2025 (-) and 2026 (+): artifact, no edge.
+
+## 2026-12-04 later
+- Second real quote (calibration.csv): K 0.0383 (vs 0.0351). With it: buying the 10:30 straddle on high-GEX days loses
+  (2026 -5.0 pts CI[-8.1,-1.8]); GEX<0 days +24 (2026, n=11) CI includes 0.
+- Selling the mirror (short iron butterfly, wings 10-60 pts, BS wings with put-skew x1.3, 1 pt cost): no edge in any
+  year after costs (ifly_results.txt). 0DTE premium at 10:30 looks roughly fairly priced; no free lunch either side.

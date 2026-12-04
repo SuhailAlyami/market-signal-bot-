@@ -1,0 +1,18 @@
+sessions 694 2024-02-15 2026-12-02
+all          2024 n=218 avg   -0.7 CI[  -3.6,  +2.2] win  40%
+all          2025 n=247 avg   -1.6 CI[  -6.1,  +2.8] win  36%
+all          2026 n=229 avg   -3.0 CI[  -6.4,  +0.5] win  33%
+GEX<0        2025 n=  9 avg  +38.3 CI[ -45.2,+121.9] win  44%
+GEX<0        2026 n= 11 avg  +24.1 CI[  -2.6, +50.8] win  55%
+GEX low      2024 n=  9 avg   -2.1 CI[ -20.3, +16.2] win  44%
+GEX low      2025 n= 21 avg   -1.2 CI[ -11.1,  +8.8] win  48%
+GEX low      2026 n= 13 avg  +11.1 CI[ -15.3, +37.6] win  31%
+GEX<1.56e9   2024 n= 10 avg   -1.8 CI[ -18.2, +14.7] win  50%
+GEX<1.56e9   2025 n= 30 avg  +10.7 CI[ -16.1, +37.5] win  47%
+GEX<1.56e9   2026 n= 24 avg  +17.1 CI[  -1.9, +36.1] win  42%
+GEX mid      2024 n= 13 avg   -0.7 CI[ -15.4, +14.0] win  54%
+GEX mid      2025 n= 17 avg   -1.1 CI[ -13.3, +11.0] win  53%
+GEX mid      2026 n= 18 avg   -9.3 CI[ -20.2,  +1.5] win  22%
+GEX high     2024 n=195 avg   -0.7 CI[  -3.6,  +2.3] win  38%
+GEX high     2025 n=200 avg   -3.5 CI[  -7.1,  +0.0] win  32%
+GEX high     2026 n=187 avg   -5.0 CI[  -8.1,  -1.8] win  33%
