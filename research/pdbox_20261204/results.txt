@@ -1,0 +1,14 @@
+duka WICK=0.0 TGT=mid 2025 n=131 avgR -0.091 CI[-0.269,+0.086] win 46% pts +0.55 R:R 1.3
+duka WICK=0.0 TGT=mid 2026 n=110 avgR -0.054 CI[-0.266,+0.157] win 45% pts -2.62 R:R 1.2
+duka WICK=0.0 TGT=high 2025 n=138 avgR -0.103 CI[-0.320,+0.114] win 35% pts -1.55 R:R 3.0
+duka WICK=0.0 TGT=high 2026 n=112 avgR -0.065 CI[-0.308,+0.177] win 35% pts -0.92 R:R 3.0
+duka WICK=0.4 TGT=mid 2025 n=68 avgR -0.260 CI[-0.540,+0.020] win 34% pts -1.94 R:R 1.7
+duka WICK=0.4 TGT=mid 2026 n=64 avgR -0.051 CI[-0.369,+0.266] win 41% pts -2.87 R:R 1.8
+duka WICK=0.4 TGT=high 2025 n=70 avgR -0.431 CI[-0.672,-0.190] win 23% pts -5.05 R:R 3.9
+duka WICK=0.4 TGT=high 2026 n=64 avgR -0.134 CI[-0.501,+0.233] win 33% pts -3.32 R:R 3.9
+duka WICK=0.6 TGT=mid 2025 n=38 avgR -0.188 CI[-0.594,+0.217] win 34% pts -0.29 R:R 2.0
+duka WICK=0.6 TGT=mid 2026 n=33 avgR -0.398 CI[-0.739,-0.056] win 30% pts -6.76 R:R 2.0
+duka WICK=0.6 TGT=high 2025 n=38 avgR -0.469 CI[-0.794,-0.144] win 21% pts -4.73 R:R 4.6
+duka WICK=0.6 TGT=high 2026 n=33 avgR -0.356 CI[-0.718,+0.006] win 30% pts -5.78 R:R 4.1
+yahoo WICK=0.0 TGT=mid 2026 n=14 avgR +0.124 CI[-0.378,+0.625] win 57% pts +1.01 R:R 0.7
+yahoo WICK=0.4 TGT=mid 2026 n=7 avgR +0.767 CI[-0.456,+1.990] win 57% pts +7.24 R:R 1.2
