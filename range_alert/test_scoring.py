@@ -70,6 +70,16 @@ class GexTests(unittest.TestCase):
         self.assertIn('يوم هادئ', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
         self.assertIn('22%', D.gex_line(('2026-11-30', 2e9), 100.0)[0])
         self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
+        news = D.gex_line(('2026-12-03', 2.87e9), 100.0, 'jobs')[0]
+        self.assertNotIn('يوم هادئ', news); self.assertIn('يوم أخبار', news)
+
+    def test_news_day(self):
+        from datetime import date
+        self.assertEqual(D.news_day(date(2026, 12, 4)), 'jobs')       # first Friday
+        self.assertIsNone(D.news_day(date(2026, 12, 11)))             # second Friday
+        self.assertEqual(D.news_day(date(2026, 12, 9)), 'fomc')
+        self.assertIsNone(D.news_day(date(2026, 12, 3)))
+        self.assertIn('تقرير الوظائف', D.news_line('jobs')[0]); self.assertEqual(D.news_line(None), [])
 
     def test_gex_default_network_path(self):
         from datetime import date
