@@ -1,0 +1,8 @@
+train 470 2024-02-16 test 228 base rate test 0.14912280701754385
+GEX             train AUC 0.582  test AUC 0.603  w=[-0.69, 0.07, -1.02]
+GEX+VIX1D/VIX   train AUC 0.682  test AUC 0.619  w=[-0.72, 0.05, -0.36, 2.47]
+GEX+jobs        train AUC 0.593  test AUC 0.616  w=[-0.78, 0.12, -0.98, 0.79]
+GEX+gap         train AUC 0.632  test AUC 0.604  w=[-1.19, 0.2, -0.81, 0.9]
+all             train AUC 0.696  test AUC 0.630  w=[-1.02, 0.14, -0.33, 2.1, 0.39, 0.48]
+GEX: test top 20% days explode 31% (n=45), bottom 20% 0%
+all: test top 20% days explode 22% (n=45), bottom 20% 7%
