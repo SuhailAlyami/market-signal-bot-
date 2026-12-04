@@ -232,12 +232,43 @@ def gex_prev(session, fetch=None):
         return None
 
 
-def gex_line(gx, m):
+# FOMC decision days (second day of each meeting), federalreserve.gov/monetarypolicy/fomccalendars.htm, read 2026-12-04.
+FOMC_DAYS = frozenset((
+    '2025-01-29', '2025-03-19', '2025-05-07', '2025-06-18', '2025-07-30', '2025-09-17', '2025-10-29', '2025-12-10',
+    '2026-01-28', '2026-03-18', '2026-04-29', '2026-06-17', '2026-07-29', '2026-09-16', '2026-10-28', '2026-12-09',
+    '2027-01-27', '2027-03-17', '2027-04-28', '2027-06-09', '2027-07-28', '2027-09-15', '2027-10-27', '2027-11-17'))
+
+
+def news_day(session):
+    """'jobs' on the first Friday of a month (the usual US jobs-report day; the BLS calendar could not be read here, so
+    it is a likely, not verified, date), 'fomc' on a Fed decision day, else None.
+    2026-12-04 (owner): the morning text called a jobs-report day 'calm' and SPX fell ~100 pts. Close-to-close moves
+    >= 0.75 m, 2019-26: high GEX 24% on other days vs 37% on first Fridays (n=57); low GEX 41% vs 55% (n=31)
+    (research/straddle_gex_20261203/nfp.py). In 2012-18 the high-GEX difference was absent (18% vs 19%, n=26)."""
+    if session.isoformat() in FOMC_DAYS:
+        return 'fomc'
+    if session.weekday() == 4 and session.day <= 7:
+        return 'jobs'
+    return None
+
+
+def news_line(kind):
+    if kind == 'jobs':
+        return ["📰 غالبًا يوم تقرير الوظائف الأمريكي (8:30 نيويورك، قبل الافتتاح): الحركة القوية أكثر احتمالًا "
+                "(37% مقابل 24% في أيام الغاما المرتفعة 2019–2026)، فلا تعتبره يومًا هادئًا."]
+    if kind == 'fomc':
+        return ["📰 يوم قرار الفيدرالي (14:00 نيويورك): تقلب مفاجئ ممكن بعد القرار."]
+    return []
+
+
+def gex_line(gx, m, news=None):
     if not gx:
         return []
     key, label, rate = gex_tier(gx[1])
     head = f"🧲 غاما صنّاع السوق (GEX أمس {gx[1]/1e9:+.1f} مليار): {label} — "
     big = f"حركة قوية (≥ {0.75*m:.0f} نقطة من الافتتاح)"
+    if key == 'high' and news:
+        return [head + f"{big} في {rate}% فقط من مثل هذه الأيام العادية، لكن اليوم يوم أخبار (انظر أدناه)."]
     if key == 'high':
         return [head + f"يوم هادئ غالبًا: {big} في {rate}% فقط من مثل هذه الأيام (مقابل 34–36% عند الغاما المنخفضة)."]
     if key == 'mid':
@@ -375,8 +406,12 @@ def build(now=None, force=False):
     gx = gex_prev(session)
     if gx:
         c['gex'] = {'date': gx[0], 'value': gx[1], 'tier': gex_tier(gx[1])[0]}
-    body += gex_line(gx, m)
-    body += plan_lines(c.get('explosion'), session, gex_low=bool(gx) and gex_tier(gx[1])[0] in ('neg', 'low'))
+    news = news_day(session)
+    c['news'] = news
+    body += gex_line(gx, m, news)
+    body += news_line(news)
+    body += plan_lines(c.get('explosion'), session,
+                       gex_low=(bool(gx) and gex_tier(gx[1])[0] in ('neg', 'low')) or news == 'jobs')
     # Owner 2026-11-30: guidance only. Unproven candidates and the live record are kept for scoring (CALL_JSON, the
     # evening job and promotion.py) but shown only once the live gate marks a candidate PROVEN.
     st = lambda k: ((gate or {}).get(k) or {}).get('status')
