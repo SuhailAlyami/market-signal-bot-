@@ -1,0 +1,39 @@
+ASIA ALL     BREAK 1R | 2025 n=159 R=-0.005 t=-0.1 pts=+0.97 | 2026 n=135 R=-0.072 t=-0.9 pts=-1.30
+ASIA ALL     BREAK 2R | 2025 n=159 R=-0.063 t=-0.6 pts=+0.92 | 2026 n=135 R=+0.053 t=+0.5 pts=+0.03
+ASIA ALL     ENG   1R | 2025 n=127 R=-0.140 t=-1.8 pts=-1.55 | 2026 n= 87 R=-0.028 t=-0.3 pts=+1.53
+ASIA ALL     ENG   2R | 2025 n=127 R=-0.093 t=-1.0 pts=-0.73 | 2026 n= 87 R=-0.001 t=-0.0 pts=+2.38
+ASIA ALL     SWC   1R | 2025 n=154 R=+0.051 t=+0.6 pts=+0.88 | 2026 n=125 R=-0.281 t=-3.2 pts=-1.97
+ASIA ALL     SWC   2R | 2025 n=154 R=+0.067 t=+0.6 pts=+0.68 | 2026 n=125 R=-0.256 t=-2.3 pts=-1.60
+ASIA UNTAKEN BREAK 1R | 2025 n= 70 R=+0.084 t=+0.7 pts=+1.09 | 2026 n= 53 R=-0.071 t=-0.5 pts=-0.07
+ASIA UNTAKEN BREAK 2R | 2025 n= 70 R=-0.033 t=-0.2 pts=+0.24 | 2026 n= 53 R=-0.036 t=-0.2 pts=+0.56
+ASIA UNTAKEN ENG   1R | 2025 n= 43 R=-0.236 t=-1.8 pts=-1.54 | 2026 n= 39 R=-0.208 t=-1.4 pts=-2.47
+ASIA UNTAKEN ENG   2R | 2025 n= 43 R=-0.331 t=-2.4 pts=-0.90 | 2026 n= 39 R=-0.209 t=-1.2 pts=-1.14
+ASIA UNTAKEN SWC   1R | 2025 n= 66 R=-0.125 t=-1.0 pts=-0.20 | 2026 n= 50 R=-0.050 t=-0.3 pts=+0.41
+ASIA UNTAKEN SWC   2R | 2025 n= 66 R=+0.007 t=+0.0 pts=+0.50 | 2026 n= 50 R=-0.101 t=-0.5 pts=-0.20
+BOTH ALL     BREAK 1R | 2025 n=192 R=-0.051 t=-0.7 pts=-0.01 | 2026 n=166 R=-0.100 t=-1.3 pts=-1.38
+BOTH ALL     BREAK 2R | 2025 n=192 R=-0.058 t=-0.6 pts=+0.04 | 2026 n=166 R=-0.071 t=-0.7 pts=-1.17
+BOTH ALL     ENG   1R | 2025 n=152 R=-0.055 t=-0.8 pts=-1.03 | 2026 n=126 R=+0.025 t=+0.3 pts=+0.88
+BOTH ALL     ENG   2R | 2025 n=152 R=-0.018 t=-0.2 pts=-0.41 | 2026 n=126 R=+0.012 t=+0.1 pts=+0.70
+BOTH ALL     SWC   1R | 2025 n=185 R=-0.059 t=-0.8 pts=+0.09 | 2026 n=160 R=-0.060 t=-0.8 pts=+0.39
+BOTH ALL     SWC   2R | 2025 n=185 R=-0.059 t=-0.6 pts=-0.45 | 2026 n=160 R=+0.027 t=+0.3 pts=+1.28
+BOTH UNTAKEN BREAK 1R | 2025 n=107 R=+0.013 t=+0.1 pts=+0.41 | 2026 n= 75 R=-0.051 t=-0.5 pts=-0.62
+BOTH UNTAKEN BREAK 2R | 2025 n=107 R=-0.091 t=-0.7 pts=-0.16 | 2026 n= 75 R=-0.133 t=-0.9 pts=-0.86
+BOTH UNTAKEN ENG   1R | 2025 n= 81 R=-0.148 t=-1.5 pts=-0.68 | 2026 n= 65 R=-0.023 t=-0.2 pts=-0.45
+BOTH UNTAKEN ENG   2R | 2025 n= 81 R=-0.179 t=-1.6 pts=-0.54 | 2026 n= 65 R=-0.006 t=-0.0 pts=+0.32
+BOTH UNTAKEN SWC   1R | 2025 n=110 R=-0.163 t=-1.7 pts=-0.56 | 2026 n= 84 R=-0.107 t=-1.0 pts=+0.00
+BOTH UNTAKEN SWC   2R | 2025 n=110 R=-0.112 t=-0.8 pts=-0.65 | 2026 n= 84 R=-0.001 t=-0.0 pts=-0.03
+LON  ALL     BREAK 1R | 2025 n=166 R=-0.060 t=-0.8 pts=-0.07 | 2026 n=149 R=-0.067 t=-0.8 pts=-0.39
+LON  ALL     BREAK 2R | 2025 n=166 R=-0.023 t=-0.2 pts=+0.35 | 2026 n=149 R=+0.022 t=+0.2 pts=+0.77
+LON  ALL     ENG   1R | 2025 n=132 R=-0.116 t=-1.5 pts=-2.22 | 2026 n=113 R=+0.095 t=+1.2 pts=+2.12
+LON  ALL     ENG   2R | 2025 n=132 R=-0.108 t=-1.2 pts=-2.23 | 2026 n=113 R=+0.059 t=+0.6 pts=+1.66
+LON  ALL     SWC   1R | 2025 n=164 R=-0.066 t=-0.9 pts=-0.17 | 2026 n=150 R=+0.036 t=+0.4 pts=+1.51
+LON  ALL     SWC   2R | 2025 n=164 R=-0.107 t=-1.0 pts=-1.30 | 2026 n=150 R=+0.132 t=+1.2 pts=+2.31
+LON  UNTAKEN BREAK 1R | 2025 n= 78 R=-0.118 t=-1.1 pts=-0.40 | 2026 n= 55 R=-0.173 t=-1.3 pts=-1.81
+LON  UNTAKEN BREAK 2R | 2025 n= 78 R=-0.139 t=-0.9 pts=-0.46 | 2026 n= 55 R=-0.167 t=-1.0 pts=-1.53
+LON  UNTAKEN ENG   1R | 2025 n= 58 R=-0.089 t=-0.7 pts=-0.99 | 2026 n= 51 R=+0.048 t=+0.4 pts=+0.78
+LON  UNTAKEN ENG   2R | 2025 n= 58 R=-0.111 t=-0.8 pts=-1.40 | 2026 n= 51 R=+0.001 t=+0.0 pts=+0.05
+LON  UNTAKEN SWC   1R | 2025 n= 77 R=-0.227 t=-2.0 pts=-1.45 | 2026 n= 69 R=-0.054 t=-0.4 pts=+0.54
+LON  UNTAKEN SWC   2R | 2025 n= 77 R=-0.226 t=-1.5 pts=-1.95 | 2026 n= 69 R=+0.107 t=+0.6 pts=+1.06
+
+chosen on 2025: ('ASIA', 'UNTAKEN', 'BREAK', 1) n= 70 R=+0.084 t=+0.7 -> 2026 n= 53 R=-0.071 t=-0.5
+positive both years: 0 of 36

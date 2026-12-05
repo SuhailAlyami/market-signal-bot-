@@ -16,7 +16,8 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
 - Morning message `range_alert/daily_range.py` (GEX tier, VIX1D, news-day flag: first Friday = likely jobs report,
   FOMC days from federalreserve.gov), first hour `range_alert/first_hour.py`, month-end `range_alert/month_end_last10.py`,
   breakout alert `render_breakout.py` + `worker/src/index.js` (monitoring only: proven NO edge, PR #108).
-- Data: `data/spx-collection` branch (daily Yahoo ^GSPC 1m in sessions.json, ES/NQ/SPY 1m raw), Dukascopy US500 1m
+- Data: 24h US500 CFD 15m 2024-12..2026-12-05 in research/data_us500_24h (Dukascopy is blocked from the session;
+  fetch via a one-off GitHub Actions run with npx dukascopy-node). `data/spx-collection` branch (daily Yahoo ^GSPC 1m in sessions.json, ES/NQ/SPY 1m raw), Dukascopy US500 1m
   2025-01..2026-11-10 at `data/archive/dukascopy/spx_history/GSPC/*.csv.gz` on branch `cursor/early-explosion-lead-e4c9`,
   GEX `https://squeezemetrics.com/monitor/static/DIX.csv`, Yahoo chart API (^GSPC, ^VIX, ^VIX1D, ES=F; 1h 730d, 15m 60d).
 - IBKR MCP (only inside a chat session, not in CI): SPX index contract 416904 exchange CBOE (REALTIME); SPXW chains via
@@ -39,9 +40,10 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
   breakout alert (edge was in-bar volume look-ahead), TikTok: prev-day box trap, 4H-open (RTH), IFVG, CISD, OB6,
   3-steps, ICT grid of 240 sweep variants (an apparent edge was a fill-bar bias; after 1m resolution: none),
   liquidity run vs sweep video (48 continuation variants, 11 positive both years = chance; PR #111),
-  frozen rules x prior-day GEX rank filter (choice on 2025 fails on 2026; filter flips between years).
+  frozen rules x prior-day GEX rank filter (choice on 2025 fails on 2026; filter flips between years),
+  ASIA4H over 2y of 24h US500 bars (-0.11R / -0.05R), Asia/London range sweep at NY open (0 of 36 variants).
 - Research folders: research/{straddle_gex_20261203, adaptive_engine_20261204, breakout_causal_20261204,
-  engulf_sweep_20261204, pdbox_20261204, liquidity_run_20261205, gex_mix_20261205, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
+  engulf_sweep_20261204, pdbox_20261204, liquidity_run_20261205, gex_mix_20261205, asia_london_20261205, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
   research/adaptive-engine-20261204 and research/straddle-calib).
 
 ## Open work
