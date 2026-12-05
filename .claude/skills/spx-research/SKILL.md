@@ -11,6 +11,8 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
   Never ask for or accept passwords/keys in chat (keys go to GitHub Secrets).
 - Test out of sample, keep negative results in `research/`. Beware intrabar look-ahead (see ICT grid below).
 - Owner lost money; do not encourage trading without a proven edge.
+- 2026-12-05 owner chose: continue research quietly in the background. Do not report routine negatives; message
+  only on a forward-test verdict (PROMOTE/DROP) or a genuinely proven result, or when asked.
 
 ## Infrastructure
 - Morning message `range_alert/daily_range.py` (GEX tier, VIX1D, news-day flag: first Friday = likely jobs report,
