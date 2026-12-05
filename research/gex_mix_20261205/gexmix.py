@@ -3,11 +3,12 @@ GEX filter = rank of the previous trading day's GEX within its trailing 252 days
 LOW (<1/3), BELOWMED (<1/2), HIGH (>2/3, control), NONE. Rules exactly as frozen in research/forward_shadow/rules.py.
 Choose on 2025 only (best t of avg R after 0.5 pt cost), then test that one choice on 2026 (Dukascopy to 11-10)
 + Yahoo Nov-Dec. ASIA4H not included (needs ES overnight bars, not in the Dukascopy set)."""
-import sys,csv,bisect,statistics as st,math
-S=sys.argv[1]; sys.argv=['x',S]; sys.path.insert(0,sys.argv[0] if False else '/home/user/market-signal-bot-/research/forward_shadow')
-exec(open(S+'/lrun/lrun.py').read().split('days=load()')[0])
+import sys,os,csv,bisect,statistics as st,math
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # research/
+S=sys.argv[1]; sys.argv=['x',S]; sys.path.insert(0,os.path.join(R,'forward_shadow'))
+exec(open(os.path.join(R,'liquidity_run_20261205','lrun.py')).read().split('days=load()')[0])   # load() / agg()
 import rules
-G=[(r['date'],float(r['gex'])) for r in csv.DictReader(open(S+'/gexmix/DIX.csv'))]; GD=[g[0] for g in G]
+G=[(r['date'],float(r['gex'])) for r in csv.DictReader(open(os.path.join(S,'DIX.csv')))]; GD=[g[0] for g in G]
 def rank(d):                      # rank of the last GEX strictly before day d within the 252 values before it
     i=bisect.bisect_left(GD,d)-1
     if i<252: return None
