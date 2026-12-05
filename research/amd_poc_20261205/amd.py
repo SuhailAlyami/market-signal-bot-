@@ -4,11 +4,11 @@ SPX proxy: Dukascopy US500 CFD 1m RTH 2025-01..2026-11-10 (CFD volume; not excha
   range    : N consecutive 5m bars (N=12 or 24) starting 09:30-13:30 whose width <= K x mean bar range (K=3 or 4)
   POC      : VOL = price bin (0.5 pt) with most 1m volume inside the range; TPO = bin with most 1m bars
   long     : within 12 bars after the range a low below the range low (sweep), then a close above the range high
-             (before any close back below the sweep low), then within 12 bars the first bar whose low touches the POC:
+             (cancelled if a bar closes back below the sweep bar's low first), then within 12 bars the first bar whose low touches the POC:
              RC  = enter at the first close above that bar's... enter at the touch bar's close if it closes above the POC,
                    stop = the touch bar's low; LIM = limit at POC (filled by the touch), stop = sweep low
   short mirror. Targets 2R / 3R, exit 15:55 or 90 min, 0.5 pt cost, stop/target on 1m bars, fill minute: stop only.
-First trade per day per variant. Choose on 2025, judge on 2026."""
+First (earliest entry) trade per day per variant. Choose on 2025, judge on 2026."""
 import gzip,csv,glob,os,sys,statistics as st,math
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -46,7 +46,7 @@ def ex(m,side,e,stop,tgt,t0,fill_min):
     return last
 res={}
 for d,m in days.items():
-    B=agg(m); done=set()
+    B=agg(m); done={}
     for N in (12,24):
         for K in (3,4):
             for i in range(0,len(B)-N):
@@ -61,8 +61,9 @@ for d,m in days.items():
                         for k in range(j0,min(j0+12,len(B))):
                             if (B[k][3]<lo) if side>0 else (B[k][2]>hi): sw=k; break
                         if sw is None: continue
-                        ext=B[sw][3] if side>0 else B[sw][2]
+                        ext=ext0=B[sw][3] if side>0 else B[sw][2]
                         for k in range(sw,min(sw+24,len(B))):
+                            if k>sw and ((B[k][4]<ext0) if side>0 else (B[k][4]>ext0)): break   # closed back beyond the sweep: invalid
                             ext=min(ext,B[k][3]) if side>0 else max(ext,B[k][2])
                             if (B[k][4]>hi) if side>0 else (B[k][4]<lo): bo=k; break
                         if bo is None: continue
@@ -77,10 +78,11 @@ for d,m in days.items():
                                 if (e-stop)*side<0.5: continue
                                 for rt in (2,3):
                                     key=(N,K,mode,ent,rt)
-                                    if key in done: continue
-                                    done.add(key); px=ex(m,side,e,stop,e+side*rt*abs(e-stop),t0,fmin)
-                                    res.setdefault(key,[]).append((d,(side*(px-e)-0.5)/abs(e-stop),side*(px-e)-0.5))
+                                    if key in done and done[key][0]<=t0: continue      # keep the earliest entry of the day
+                                    px=ex(m,side,e,stop,e+side*rt*abs(e-stop),t0,fmin)
+                                    done[key]=(t0,(d,(side*(px-e)-0.5)/abs(e-stop),side*(px-e)-0.5))
                             break
+    for key,(t0,r) in done.items(): res.setdefault(key,[]).append(r)
 def stat(x):
     if len(x)<5: return (len(x),None,None,f"n={len(x):3d}")
     mu=st.mean(x); se=st.stdev(x)/math.sqrt(len(x)); return (len(x),mu,mu/se,f"n={len(x):3d} R={mu:+.3f} t={mu/se:+.1f}")
