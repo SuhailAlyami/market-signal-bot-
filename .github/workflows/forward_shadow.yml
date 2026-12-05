@@ -1,0 +1,56 @@
+name: forward-shadow
+# Research only: no alerts, no orders, no secrets, writes nothing. Daily forward test of the frozen rules
+# (research/forward_shadow/rules.py) on data collected after 2026-12-04 by spx-collect. Result in the run summary.
+on:
+  pull_request:
+    paths:
+      - 'research/forward_shadow/**'
+      - '.github/workflows/forward_shadow.yml'
+  schedule:
+    - cron: '30 3 * * 2-6'   # 03:30 UTC Tue-Sat, after both spx-collect slots of the previous session
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rule tests
+        run: python -m unittest test_rules -v
+        working-directory: research/forward_shadow
+      - name: Read-only checkout of collected data
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: data/spx-collection
+          path: data-repo
+          persist-credentials: false
+      - name: Forward test
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          python research/forward_shadow/run.py data-repo > shadow.json
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open('shadow.json'))
+          print(f"### Forward shadow test (sessions after {r['since']}: {len(r['spx_sessions'])})")
+          print('| rule | n | avg R | 95% CI | win % | avg pts | verdict |')
+          print('|---|---|---|---|---|---|---|')
+          for k in ('ENGULF', 'FVG50', 'ASIA4H'):
+              s = r[k]
+              print(f"| {k} | {s['n']} | {s.get('avg_R', '')} | {s.get('ci95', '')} | {s.get('win_pct', '')} | "
+                    f"{s.get('avg_points', '')} | {s.get('verdict', 'COLLECTING (0/30)')} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: forward-shadow
+          path: shadow.json
+          retention-days: 90
