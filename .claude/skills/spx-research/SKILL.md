@@ -38,9 +38,10 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
   fade (~2 pts, fails 2024), reach-level trades, confluence, adaptive condition-combo engine (0 survivors both ways),
   breakout alert (edge was in-bar volume look-ahead), TikTok: prev-day box trap, 4H-open (RTH), IFVG, CISD, OB6,
   3-steps, ICT grid of 240 sweep variants (an apparent edge was a fill-bar bias; after 1m resolution: none),
-  liquidity run vs sweep video (48 continuation variants, 11 positive both years = chance; PR #111).
+  liquidity run vs sweep video (48 continuation variants, 11 positive both years = chance; PR #111),
+  frozen rules x prior-day GEX rank filter (choice on 2025 fails on 2026; filter flips between years).
 - Research folders: research/{straddle_gex_20261203, adaptive_engine_20261204, breakout_causal_20261204,
-  engulf_sweep_20261204, pdbox_20261204, liquidity_run_20261205, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
+  engulf_sweep_20261204, pdbox_20261204, liquidity_run_20261205, gex_mix_20261205, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
   research/adaptive-engine-20261204 and research/straddle-calib).
 
 ## Open work
