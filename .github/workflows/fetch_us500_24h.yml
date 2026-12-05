@@ -1,0 +1,25 @@
+name: fetch-us500-24h (one-off research data)
+on:
+  push:
+    branches: [data/us500-24h-15m]
+    paths: [.github/workflows/fetch_us500_24h.yml]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Download Dukascopy US500 CFD 15m bid, 24h, 2024-12 .. 2026-12-05 (keyless)
+        run: |
+          mkdir -p research/data_us500_24h
+          npx --yes dukascopy-node -i usa500idxusd -from 2024-12-01 -to 2026-12-05 -t m15 -p bid -f csv -dir dl -fn us500_m15 -r 3 -bs 10 -bp 1000
+          ls -la dl; head -3 dl/*.csv
+          gzip -c dl/us500_m15.csv > research/data_us500_24h/us500_m15_bid.csv.gz
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/data_us500_24h && git commit -m "data: Dukascopy US500 15m 24h 2024-12..2026-12-05" && git push
