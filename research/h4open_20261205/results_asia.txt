@@ -1,0 +1,22 @@
+es_15m.json all RT=2.0 SB=3 2026       n=  91 avgR +0.051 CI[-0.197,+0.300] win 38% pts +1.19
+es_15m.json all RT=2.0 SB=3 start 18   n=  13 avgR +0.046 CI[-0.579,+0.671] win 38% pts +2.46
+es_15m.json all RT=2.0 SB=3 start 22   n=   9 avgR +0.541 CI[-0.307,+1.388] win 56% pts +6.53
+es_15m.json all RT=2.0 SB=3 start 02   n=  22 avgR -0.226 CI[-0.718,+0.266] win 32% pts -3.85
+es_15m.json all RT=2.0 SB=3 start 06   n=  24 avgR +0.415 CI[-0.149,+0.979] win 50% pts +10.49
+es_15m.json all RT=2.0 SB=3 start 10   n=  10 avgR +0.148 CI[-0.311,+0.607] win 40% pts +2.85
+es_15m.json all RT=2.0 SB=3 start 14   n=  13 avgR -0.559 CI[-0.904,-0.213] win 15% pts -13.69
+es_15m.json asia RT=2.0 SB=3 2026       n=  36 avgR +0.127 CI[-0.249,+0.504] win 50% pts +3.80
+es_15m.json asia RT=2.0 SB=3 start 06   n=  28 avgR +0.090 CI[-0.384,+0.564] win 43% pts +2.15
+es_15m.json asia RT=2.0 SB=3 start 10   n=   8 avgR +0.258 CI[-0.067,+0.583] win 75% pts +9.56
+es_1h.json all RT=2.0 SB=3 2024       n=  16 avgR +0.111 CI[-0.392,+0.614] win 56% pts +2.30
+es_1h.json all RT=2.0 SB=3 2025       n=  19 avgR +0.271 CI[-0.080,+0.623] win 68% pts +4.17
+es_1h.json all RT=2.0 SB=3 2026       n=  32 avgR -0.129 CI[-0.402,+0.143] win 47% pts -4.69
+es_1h.json all RT=2.0 SB=3 start 18   n=   5 avgR +0.590 CI[-0.068,+1.248] win 60% pts +12.30
+es_1h.json all RT=2.0 SB=3 start 22   n=  10 avgR +0.218 CI[-0.440,+0.875] win 60% pts +5.17
+es_1h.json all RT=2.0 SB=3 start 02   n=  11 avgR -0.193 CI[-0.650,+0.265] win 45% pts -4.00
+es_1h.json all RT=2.0 SB=3 start 06   n=  38 avgR -0.024 CI[-0.291,+0.243] win 53% pts -3.66
+es_1h.json all RT=2.0 SB=3 start 10   n=   3 avgR +0.241 CI[+0.028,+0.454] win 100% pts +12.00
+es_1h.json asia RT=2.0 SB=3 2024       n=   6 avgR -0.042 CI[-0.887,+0.804] win 50% pts -1.62
+es_1h.json asia RT=2.0 SB=3 2025       n=  16 avgR +0.184 CI[-0.210,+0.578] win 62% pts +8.33
+es_1h.json asia RT=2.0 SB=3 2026       n=  14 avgR +0.136 CI[-0.175,+0.446] win 64% pts +1.95
+es_1h.json asia RT=2.0 SB=3 start 06   n=  34 avgR +0.114 CI[-0.157,+0.384] win 59% pts +3.04
