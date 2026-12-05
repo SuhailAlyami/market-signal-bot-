@@ -1,0 +1,52 @@
+---
+name: spx-research
+description: Project state, rules and research memory for the SPX 0DTE signal bot (owner Suhail). Load at the start of any session on this repo, before research, alerts or answering the owner.
+---
+# SPX research — handoff (state at 2026-12-05)
+
+## Owner and rules (always)
+- Reply in short Arabic. Owner wants profitable SPX 0DTE calls; standing authorization: merge anything that truly serves
+  the project without asking. Report to the owner ONLY a proven success (or a short honest status when asked).
+- Never invent prices, option quotes, results or confidence. No real orders. No paid data/services without consent.
+  Never ask for or accept passwords/keys in chat (keys go to GitHub Secrets).
+- Test out of sample, keep negative results in `research/`. Beware intrabar look-ahead (see ICT grid below).
+- Owner lost money; do not encourage trading without a proven edge.
+
+## Infrastructure
+- Morning message `range_alert/daily_range.py` (GEX tier, VIX1D, news-day flag: first Friday = likely jobs report,
+  FOMC days from federalreserve.gov), first hour `range_alert/first_hour.py`, month-end `range_alert/month_end_last10.py`,
+  breakout alert `render_breakout.py` + `worker/src/index.js` (monitoring only: proven NO edge, PR #108).
+- Data: `data/spx-collection` branch (daily Yahoo ^GSPC 1m in sessions.json, ES/NQ/SPY 1m raw), Dukascopy US500 1m
+  2025-01..2026-11-10 at `data/archive/dukascopy/spx_history/GSPC/*.csv.gz` on branch `cursor/early-explosion-lead-e4c9`,
+  GEX `https://squeezemetrics.com/monitor/static/DIX.csv`, Yahoo chart API (^GSPC, ^VIX, ^VIX1D, ES=F; 1h 730d, 15m 60d).
+- IBKR MCP (only inside a chat session, not in CI): SPX index contract 416904 exchange CBOE (REALTIME); SPXW chains via
+  get_option_parameters; only unexpired contracts have bars. bls.gov blocks bots; cboe.com blocked.
+- `gh api` REST only (create PR: POST repos/SuhailAlyami/market-signal-bot-/pulls; merge: PUT .../pulls/N/merge).
+- Tests: `cd range_alert && python3 -m pytest -q`; `python3 -m pytest -q tests/test_render_breakout.py`;
+  `cd worker && node --test test/worker.test.js`; `cd research/forward_shadow && python3 -m unittest test_rules`.
+
+## Established findings (2025-26 unless noted)
+- Intraday direction ~random (next-bar same sign 49.4%). Size is predictable: |r| autocorr 0.35, VIX1D vs rest-of-day
+  range log-corr 0.70. Prior-day GEX predicts explosion days (|C-O| >= 0.75 m): low/neg 34-36% vs high 15%;
+  2026 top-20% GEX-risk days 31% vs bottom 0%. Extra pre-open features (VIX1D/VIX, jobs, gap) do not beat GEX.
+- Jobs-report Fridays: big-move rate up (high GEX 37% vs 24%, 2019-26; absent 2012-18). FOMC days: no difference.
+- 0DTE premium at 10:30 ~fairly priced: buying ATM straddle ~0 overall, loses on high-GEX days (2026 -5 pts, CI<0);
+  GEX<0 days +24..+38 pts but CI includes 0 (n~10/yr). Short iron fly: no edge. RV/IV filter: no edge.
+  Real calibration (calibration.csv): straddle = K*SPX*VIX1D/100, K 0.0351 (12-03), 0.0383 (12-04).
+- Month-end last 10 min against month-to-date: 17/22 (small sample, alert live).
+- FAILED (no edge): momentum, gap continuation (^GSPC open is stale = artifact), pin to round strikes, high-GEX late
+  fade (~2 pts, fails 2024), reach-level trades, confluence, adaptive condition-combo engine (0 survivors both ways),
+  breakout alert (edge was in-bar volume look-ahead), TikTok: prev-day box trap, 4H-open (RTH), IFVG, CISD, OB6,
+  3-steps, ICT grid of 240 sweep variants (an apparent edge was a fill-bar bias; after 1m resolution: none).
+- Research folders: research/{straddle_gex_20261203, adaptive_engine_20261204, breakout_causal_20261204,
+  engulf_sweep_20261204, pdbox_20261204, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
+  research/adaptive-engine-20261204 and research/straddle-calib).
+
+## Open work
+1. Forward shadow test (merged, `.github/workflows/forward_shadow.yml`, daily 03:30 UTC, read-only): frozen rules
+   ENGULF (15m sweep+engulf, 50% limit, 1.5R), FVG50 (15m), ASIA4H (ES, Asia 4H candle bias). Verdict fixed:
+   PROMOTE at >= 30 forward trades with 95% CI lower bound of avg R > 0, else DROP. Only then make it a live alert.
+2. Daily real 0DTE calibration: at/after 10:30 NY pull SPXW ATM call+put 30m bar close via IBKR, VIX1D 10:30, prior
+   GEX; append to research/straddle_gex_20261203/calibration.csv; re-test the GEX<0 straddle idea.
+3. New owner videos: extract frames with ffmpeg (fps=24/duration, tile 6x4), restate the rule, test on Dukascopy
+   2025/2026 + Yahoo Nov-Dec, 0.5 pt cost, resolve limit fills on 1m bars, report briefly in Arabic.
