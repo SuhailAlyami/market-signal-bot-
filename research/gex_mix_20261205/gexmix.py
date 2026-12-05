@@ -2,7 +2,8 @@
 GEX filter = rank of the previous trading day's GEX within its trailing 252 days (causal, no look-ahead):
 LOW (<1/3), BELOWMED (<1/2), HIGH (>2/3, control), NONE. Rules exactly as frozen in research/forward_shadow/rules.py.
 Choose on 2025 only (best t of avg R after 0.5 pt cost), then test that one choice on 2026 (Dukascopy to 11-10)
-+ Yahoo Nov-Dec. ASIA4H not included (needs ES overnight bars, not in the Dukascopy set)."""
++ Yahoo Nov-Dec. ASIA4H (added on owner request): run on Dukascopy US500 CFD 15m bid, 24h, 2024-12..2026-12-05
+(research/data_us500_24h, fetched by a one-off GitHub Actions run), a proxy for ES=F; weekend/holiday flat bars dropped."""
 import sys,os,csv,bisect,statistics as st,math
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # research/
 S=sys.argv[1]; sys.argv=['x',S]; sys.path.insert(0,os.path.join(R,'forward_shadow'))
@@ -21,7 +22,18 @@ for p,d in zip(ds,ds[1:]):
     for t in rules.engulf(d,days[d]): T['ENGULF'].append((d,rk,t))
     for t in rules.fvg50(d,days[d]): T['FVG50'].append((d,rk,t))
     for t in rules.lrun(d,days[d],days[p]): T['LRUN'].append((d,rk,t))
+import gzip
+from datetime import datetime, timezone
+bars=[]
+for x in csv.DictReader(gzip.open(os.path.join(os.path.dirname(R),'research','data_us500_24h','us500_m15_bid.csv.gz'),'rt')):
+    o,h,l,c=(float(x[k]) for k in ('open','high','low','close'))
+    if o==h==l==c: continue                                   # flat filler (market closed)
+    bars.append((datetime.fromtimestamp(int(x['timestamp'])/1000,timezone.utc).astimezone(NY),o,h,l,c))
+for t in rules.asia4h(bars):
+    rk=rank(t['day'])
+    if rk is not None and t['day']<='2026-12-04': T.setdefault('ASIA4H',[]).append((t['day'],rk,t))
 T['ALL3']=sorted(T['ENGULF']+T['FVG50']+T['LRUN'],key=lambda x:x[0])
+T['ALL4']=sorted(T['ALL3']+T['ASIA4H'],key=lambda x:x[0])
 def Rc(t): return t['points']/abs(t['entry']-t['stop'])        # R after cost
 def stat(x):
     if len(x)<5: return (len(x),None,None,f"n={len(x):3d}")
