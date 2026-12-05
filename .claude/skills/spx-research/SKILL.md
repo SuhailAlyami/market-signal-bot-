@@ -37,14 +37,16 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
 - FAILED (no edge): momentum, gap continuation (^GSPC open is stale = artifact), pin to round strikes, high-GEX late
   fade (~2 pts, fails 2024), reach-level trades, confluence, adaptive condition-combo engine (0 survivors both ways),
   breakout alert (edge was in-bar volume look-ahead), TikTok: prev-day box trap, 4H-open (RTH), IFVG, CISD, OB6,
-  3-steps, ICT grid of 240 sweep variants (an apparent edge was a fill-bar bias; after 1m resolution: none).
+  3-steps, ICT grid of 240 sweep variants (an apparent edge was a fill-bar bias; after 1m resolution: none),
+  liquidity run vs sweep video (48 continuation variants, 11 positive both years = chance; PR #111).
 - Research folders: research/{straddle_gex_20261203, adaptive_engine_20261204, breakout_causal_20261204,
-  engulf_sweep_20261204, pdbox_20261204, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
+  engulf_sweep_20261204, pdbox_20261204, liquidity_run_20261205, fvg50_20261205, h4open_20261205, ict_grid_20261205} (some on branch
   research/adaptive-engine-20261204 and research/straddle-calib).
 
 ## Open work
 1. Forward shadow test (merged, `.github/workflows/forward_shadow.yml`, daily 03:30 UTC, read-only): frozen rules
-   ENGULF (15m sweep+engulf, 50% limit, 1.5R), FVG50 (15m), ASIA4H (ES, Asia 4H candle bias). Verdict fixed:
+   ENGULF (15m sweep+engulf, 50% limit, 1.5R), FVG50 (15m), ASIA4H (ES, Asia 4H candle bias), LRUN (5m FVG spanning prior-day high/low, 50% limit,
+   1R; added 12-05, ~2-3 trades/month). Verdict fixed:
    PROMOTE at >= 30 forward trades with 95% CI lower bound of avg R > 0, else DROP. Only then make it a live alert.
 2. Daily real 0DTE calibration: at/after 10:30 NY pull SPXW ATM call+put 30m bar close via IBKR, VIX1D 10:30, prior
    GEX; append to research/straddle_gex_20261203/calibration.csv; re-test the GEX<0 straddle idea.
