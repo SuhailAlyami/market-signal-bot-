@@ -1,0 +1,10 @@
+duka TF=5 W=6 2025 n=106 avgR -0.118 CI[-0.388,+0.152] win 36% pts -1.60
+duka TF=5 W=6 2026 n=106 avgR -0.172 CI[-0.389,+0.045] win 39% pts -0.96
+duka TF=5 W=12 2025 n=137 avgR -0.022 CI[-0.282,+0.238] win 39% pts -0.63
+duka TF=5 W=12 2026 n=131 avgR -0.124 CI[-0.331,+0.083] win 39% pts -0.59
+yahoo TF=5 W=6 2026 n=11 avgR -0.256 CI[-0.969,+0.457] win 27% pts -4.99
+duka TF=15 W=6 2025 n=31 avgR +0.245 CI[-0.339,+0.828] win 48% pts +1.14
+duka TF=15 W=6 2026 n=21 avgR -0.093 CI[-0.469,+0.284] win 38% pts +0.39
+duka TF=15 W=12 2025 n=37 avgR +0.190 CI[-0.309,+0.689] win 46% pts +0.91
+duka TF=15 W=12 2026 n=27 avgR -0.107 CI[-0.430,+0.216] win 37% pts -0.10
+yahoo TF=15 W=6 2026 n=2 avgR -0.500 CI[-1.193,+0.193] win 0% pts -3.82
