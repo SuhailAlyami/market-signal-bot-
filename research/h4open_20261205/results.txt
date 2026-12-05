@@ -1,0 +1,9 @@
+duka RT=2.0 SB=2 2025 n=179 avgR +0.069 CI[-0.069,+0.206] win 50% pts +1.24
+duka RT=2.0 SB=2 2026 n=159 avgR +0.035 CI[-0.099,+0.170] win 43% pts +0.60
+duka RT=2.0 SB=3 2025 n=97 avgR +0.169 CI[-0.006,+0.343] win 58% pts +3.31
+duka RT=2.0 SB=3 2026 n=88 avgR -0.057 CI[-0.195,+0.081] win 39% pts -1.50
+duka RT=3.0 SB=2 2025 n=179 avgR +0.098 CI[-0.051,+0.246] win 50% pts +2.12
+duka RT=3.0 SB=2 2026 n=159 avgR +0.036 CI[-0.104,+0.177] win 43% pts +0.83
+duka RT=3.0 SB=3 2025 n=97 avgR +0.192 CI[+0.004,+0.380] win 58% pts +4.17
+duka RT=3.0 SB=3 2026 n=88 avgR -0.048 CI[-0.193,+0.097] win 39% pts -1.19
+yahoo RT=2.0 SB=3 2026 n=5 avgR +0.107 CI[-0.838,+1.051] win 40% pts +28.03
