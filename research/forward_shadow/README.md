@@ -1,6 +1,7 @@
 # Forward shadow test (frozen 2026-12-05)
 
-Three rules that were positive in 2026 but not proven (they lost or were flat in 2025) are frozen in `rules.py` and
+Three rules that were positive in 2026 but not proven (they lost or were flat in 2025) are frozen in `rules.py` (plus LRUN, added 2026-12-05: positive in both years but
+only 1 of 48 variants tried, see research/liquidity_run_20261205) and
 tested only on sessions collected after 2026-12-04 (`data/spx-collection`, Yahoo delayed bars, research only).
 Daily by `.github/workflows/forward_shadow.yml` (read-only; summary table in the run page, JSON artifact).
 Verdict per rule, fixed in advance: PROMOTE when >= 30 forward trades and the 95% CI lower bound of avg R > 0;
