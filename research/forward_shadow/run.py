@@ -56,11 +56,14 @@ def summary(trades):
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument('data_dir'); ap.add_argument('--since', default=FREEZE)
     a = ap.parse_args(argv)
-    spx = {d: m for d, m in spx_sessions(a.data_dir).items() if d > a.since}
+    allspx = spx_sessions(a.data_dir); ds = sorted(allspx)
+    spx = {d: m for d, m in allspx.items() if d > a.since}
     res = {'since': a.since, 'spx_sessions': sorted(spx)}
     for name, fn in (('ENGULF', rules.engulf), ('FVG50', rules.fvg50)):
         tr = [t for d in sorted(spx) for t in fn(d, spx[d])]
         res[name] = dict(summary(tr), trades=tr)
+    tr = [t for p, d in zip(ds, ds[1:]) if d > a.since for t in rules.lrun(d, allspx[d], allspx[p])]
+    res['LRUN'] = dict(summary(tr), trades=tr)
     es = rules.asia4h(es_bars15(a.data_dir))
     tr = [t for t in es if t['day'] > a.since]
     res['ASIA4H'] = dict(summary(tr), trades=tr)

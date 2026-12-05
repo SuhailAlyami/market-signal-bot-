@@ -21,6 +21,20 @@ def minutes(bars15):
 FLAT = [(100, 101, 99, 100)]*26
 
 
+def minutes5(bars5):
+    """5m (o,h,l,c) list starting 09:30 -> minute dict (same layout as minutes())."""
+    m = {}
+    for n, (o, h, l, c) in enumerate(bars5):
+        s = 570+5*n
+        for q in range(5):
+            m[s+q] = (o, o, o, o)
+        m[s] = (o, h, l, o); m[s+4] = (o, o, o, c)
+    return m
+
+
+FLAT5 = [(100, 100.5, 99.5, 100)]*78
+
+
 class Rules(unittest.TestCase):
     def test_flat_market_has_no_trades(self):
         m = minutes(FLAT)
@@ -51,6 +65,30 @@ class Rules(unittest.TestCase):
         t = rules.fvg50('d', minutes(b))
         self.assertEqual(len(t), 1); self.assertEqual((t[0]['entry'], t[0]['stop'], t[0]['target'], t[0]['exit']),
                                                       (103.4, 101, 106, 106))
+
+    def lrun_day(self, fill_bar):
+        b = list(FLAT5)
+        b[10] = (100, 100.6, 99.6, 100.5)      # a: high 100.6, low 99.6
+        b[11] = (100.5, 103, 100.5, 102.8)     # first close above the prior-day high 101
+        b[12] = (102.8, 103.5, 101.6, 103.2)   # c: low 101.6 -> gap 100.6-101.6 contains 101
+        b[13] = fill_bar
+        b[14:] = [(103.2, 103.3, 103.1, 103.2)]*(78-14)
+        return rules.lrun('d', minutes5(b), minutes(FLAT))
+
+    def test_lrun_long_hits_target(self):
+        t = self.lrun_day((103.2, 103.3, 101.0, 101.5))
+        self.assertEqual(len(t), 1); self.assertEqual(t[0]['side'], 1)
+        self.assertEqual((t[0]['entry'], t[0]['stop'], t[0]['target'], t[0]['exit'], t[0]['R']),
+                         (101.1, 99.6, 102.6, 102.6, 1.0))
+
+    def test_lrun_stop_in_fill_minute_is_a_loss(self):
+        t = self.lrun_day((103.2, 103.3, 99.0, 101.5))
+        self.assertEqual(t[0]['exit'], 99.6); self.assertEqual(t[0]['R'], -1.0)
+
+    def test_lrun_no_fvg_no_trade(self):
+        b = list(FLAT5); b[11] = (100, 103, 99.8, 102.8); b[12] = (102.8, 103.5, 100.2, 103)
+        self.assertEqual(rules.lrun('d', minutes5(b), minutes(FLAT)), [])
+        self.assertEqual(rules.lrun('d', minutes5(FLAT5), minutes(FLAT)), [])
 
     def test_summary_verdicts(self):
         self.assertEqual(run.summary([])['n'], 0)

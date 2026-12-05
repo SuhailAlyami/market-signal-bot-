@@ -9,6 +9,11 @@ Frozen 2026-12-05. Research only: no alerts, no orders.
 3. ASIA4H  (research/h4open_20261205): ES=F 15m, bias = colour of the 18:00-22:00 NY (Asia) 4H candle; inside the
    06-10 and 10-14 NY 4H candles: beyond the 4H open on the discount side, then a close beyond the high/low of the 3 bars
    before the extreme; stop = extreme; target 2R; exit at the end of the next 4H candle.
+4. LRUN    (research/liquidity_run_20261205, frozen 2026-12-05): SPX 5m, first close beyond the prior-day high/low
+   (previous close not beyond; break bar starts 10:20-14:30) and a regular FVG (bars a,b,c with b = break bar or the
+   next bar) whose gap contains that level; limit at the gap 50% live from the close of bar c for 30 min; stop = low
+   (long) / high (short) of bar a; target 1R; exit after 60 min. Fill and exit on 1m bars, stop in the fill minute =
+   loss, target not counted in the fill minute. First filled trade per day.
 Bars are dicts {minute_of_day_NY: (o, h, l, c)} per session (SPX) or a sorted list of (datetime_NY, o, h, l, c) (ES).
 Each rule returns trades: dict(day, side, entry, stop, target, exit, R, points)."""
 from datetime import timedelta
@@ -141,3 +146,43 @@ def asia4h(bars15):
                 px = tgt; break
         out.append(_trade(k.date().isoformat(), side, e, stop, tgt, px))
     return out
+
+
+def lrun(day, m, prev):
+    """prev = the previous session's minute dict (for the prior-day high/low)."""
+    PH = max(b[1] for b in prev.values()); PL = min(b[2] for b in prev.values())
+    B = agg(m, 570, 960, 5)
+    for j in range(10, len(B)-3):
+        if not 600 <= B[j][0] <= 870:
+            continue
+        for side in (1, -1):
+            L = PH if side > 0 else PL
+            if not ((B[j][4] > L >= B[j-1][4]) if side > 0 else (B[j][4] < L <= B[j-1][4])):
+                continue
+            for b in (j, j+1):
+                a, c = B[b-1], B[b+1]
+                if side > 0 and c[3] > a[2] and a[2] <= L <= c[3]:
+                    e, stop = (a[2]+c[3])/2, a[3]; break
+                if side < 0 and c[2] < a[3] and c[2] <= L <= a[3]:
+                    e, stop = (a[3]+c[2])/2, a[2]; break
+            else:
+                continue
+            if (e-stop)*side < 0.5:
+                continue
+            tgt = e+side*abs(e-stop); t0 = c[0]+5
+            fm = next((q for q in range(t0, min(t0+30, 960)) if q in m and
+                       ((m[q][2] <= e) if side > 0 else (m[q][1] >= e))), None)
+            if fm is None:
+                continue
+            px = e
+            for q in range(fm, min(fm+60, 960)):
+                z = m.get(q)
+                if not z:
+                    continue
+                if (z[2] <= stop) if side > 0 else (z[1] >= stop):
+                    px = stop; break
+                if q > fm and ((z[1] >= tgt) if side > 0 else (z[2] <= tgt)):
+                    px = tgt; break
+                px = z[3]
+            return [_trade(day, side, e, stop, tgt, px)]
+    return []
