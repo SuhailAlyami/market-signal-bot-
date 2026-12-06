@@ -1,0 +1,5 @@
+EXP  | 2025 n=193 prec=17.6% lift=1.56 opt30=+2.84pts t=+1.9 | 2026 n=166 prec=13.3% lift=1.59 opt30=-0.17pts t=-0.3
+QQQ  | 2025 n=164 prec=18.9% lift=1.68 opt30=+3.35pts t=+1.9 | 2026 n=144 prec=13.9% lift=1.67 opt30=-0.09pts t=-0.2
+VIX  | 2025 n=138 prec=22.5% lift=1.99 opt30=+4.44pts t=+2.1 | 2026 n=112 prec=17.9% lift=2.14 opt30=+0.37pts t=+0.5
+DAY  | 2025 n=145 prec=17.9% lift=1.59 opt30=+3.60pts t=+1.8 | 2026 n=110 prec=14.5% lift=1.75 opt30=+0.22pts t=+0.3
+PDC  | 2025 n= 48 prec= 8.3% lift=0.74 opt30=-0.95pts t=-1.1 | 2026 n= 50 prec=14.0% lift=1.68 opt30=+0.22pts t=+0.2

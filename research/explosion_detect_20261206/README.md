@@ -18,3 +18,15 @@ going K/2 against. Causal detectors at the bar close; Dukascopy US500 1m; 2025 /
 - Next (backlog): price the signal with real 0DTE option convexity (calibration K, VIX1D) and test whether buying
   the ATM option at EXP/EXPL signals beats its premium; and look for a direction filter that lifts precision.
 No alert yet.
+
+## Option pricing and direction filters (same day)
+`xopt.py`: modelled 0DTE ATM option bought at the signal (Bachelier, VIX1D open, real calibration K=0.037, 0.3 pt per
+side, no IV change). EXP alone: +2.9 pts at 30 min in 2025, -0.2 in 2026; EXPL: +8.3 -> +0.2. Not enough.
+`xdir.py`: pre-registered direction filters. Only one helps in both years:
+- VIX: the VIX 5m bar moves against the break (falls on an up-break). Event lift 1.99 (2025) / 2.14 (2026);
+  modelled option P&L at 30 min +4.44 pts (t=2.1, n=138) / +0.37 pts (t=0.5, n=112). Robust to K 0.2-0.3% and 20-45
+  min horizons (option P&L positive in both years in all four). QQQ and day-trend filters ~= EXP; prior-day close
+  location hurts.
+Decision: EXPVIX is a candidate, not proven (2026 small, modelled prices). Frozen as rule EXPVIX in
+research/forward_shadow (forward data: Yahoo ^VIX / ^VIX1D 1m now collected). PROMOTE only at >= 30 forward signals
+with the 95% CI of the return on premium above 0. Next: confirm with real SPXW option bars (IBKR) when available.

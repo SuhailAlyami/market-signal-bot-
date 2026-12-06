@@ -14,8 +14,14 @@ Frozen 2026-12-05. Research only: no alerts, no orders.
    next bar) whose gap contains that level; limit at the gap 50% live from the close of bar c for 30 min; stop = low
    (long) / high (short) of bar a; target 1R; exit after 60 min. Fill and exit on 1m bars, stop in the fill minute =
    loss, target not counted in the fill minute. First filled trade per day.
+5. EXPVIX  (research/explosion_detect_20261206, frozen 2026-12-06): SPX 5m bar closing 10:00-15:00 NY beyond the
+   high/low of the previous 12 bars, with range >= 2x their mean range (acceleration), while the VIX 5m bar of the same
+   minutes moved against the break (falls on an up-break). Trade = buy the ATM 0DTE option in the break direction at
+   that close, valued with the Bachelier model s = 0.037*S*VIX1D_open/100/0.798*sqrt(minutes_to_16:00/330), 0.3 pt per
+   side, exit 30 min later. R = P&L / premium paid; points = option P&L. Modelled, not traded prices. Every signal.
 Bars are dicts {minute_of_day_NY: (o, h, l, c)} per session (SPX) or a sorted list of (datetime_NY, o, h, l, c) (ES).
 Each rule returns trades: dict(day, side, entry, stop, target, exit, R, points)."""
+import math
 from datetime import timedelta
 
 COST = 0.5
@@ -186,3 +192,44 @@ def lrun(day, m, prev):
                 px = z[3]
             return [_trade(day, side, e, stop, tgt, px)]
     return []
+
+
+def _N(z):
+    return 0.5*(1+math.erf(z/math.sqrt(2)))
+
+
+def opt_value(S, X, s, d):
+    """Bachelier value of a call (d=1) or put (d=-1) with remaining 1-sd move s points."""
+    if s <= 1e-9:
+        return max(0.0, d*(S-X))
+    z = d*(S-X)/s
+    return d*(S-X)*_N(z)+s*math.exp(-z*z/2)/math.sqrt(2*math.pi)
+
+
+def _sig(S, v1d, t):
+    return 0.037*S*v1d/100/0.798*math.sqrt(max(960-t, 0)/330)
+
+
+def expvix(day, m, vix, v1d_open):
+    """m: SPX minute dict; vix: VIX minute dict (same layout); v1d_open: VIX1D at 09:30."""
+    if not v1d_open or not vix:
+        return []
+    B = agg(m, 570, 960, 5); V = {b[0]: b for b in agg(vix, 570, 960, 5)}; out = []
+    for i in range(12, len(B)):
+        t, o, h, l, c = B[i]
+        if not 600 <= t <= 900:
+            continue
+        prev = B[i-12:i]; hi = max(b[2] for b in prev); lo = min(b[3] for b in prev)
+        d = 1 if c > hi else -1 if c < lo else 0
+        vb = V.get(t)
+        if not d or (h-l) < 2*sum(b[2]-b[3] for b in prev)/12 or not vb or d*(vb[4]-vb[1]) >= 0:
+            continue
+        t0, t1 = t+5, min(t+35, 955)
+        z = m.get(t1-1) or m.get(t1-2)
+        if not z:
+            continue
+        p0 = opt_value(c, c, _sig(c, v1d_open, t0), d)+0.3
+        p1 = opt_value(z[3], c, _sig(c, v1d_open, t1), d)-0.3
+        out.append(dict(day=day, side=d, entry=round(c, 2), stop=None, target=None, exit=round(z[3], 2),
+                        premium=round(p0, 2), R=round((p1-p0)/p0, 3), points=round(p1-p0, 2)))
+    return out

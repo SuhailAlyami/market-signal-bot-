@@ -45,7 +45,7 @@ jobs:
           print(f"### Forward shadow test (sessions after {r['since']}: {len(r['spx_sessions'])})")
           print('| rule | n | avg R | 95% CI | win % | avg pts | verdict |')
           print('|---|---|---|---|---|---|---|')
-          for k in ('ENGULF', 'FVG50', 'ASIA4H', 'LRUN'):
+          for k in ('ENGULF', 'FVG50', 'ASIA4H', 'LRUN', 'EXPVIX'):
               s = r[k]
               print(f"| {k} | {s['n']} | {s.get('avg_R', '')} | {s.get('ci95', '')} | {s.get('win_pct', '')} | "
                     f"{s.get('avg_points', '')} | {s.get('verdict', 'COLLECTING (0/30)')} |")
