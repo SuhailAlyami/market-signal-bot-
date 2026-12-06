@@ -72,7 +72,9 @@ is proven (Telegram only on PROMOTE). research/explosion_detect_20261206: accele
 - [ ] (done above) Price EXP/EXPL signals as 0DTE ATM option buys (premium from calibration K x SPX x VIX1D/100 scaled by sqrt of
       remaining time; Yahoo ^VIX1D daily) and test if the option payoff beats the premium, 2025 -> 2026.
 - [x] Direction filter for EXP (QQQ, VIX, day trend, prior close): only VIX helps. ES/NQ agreement, 15m trend, prior-day close location; must lift precision in both years.
-- [ ] Earlier onset: 1m acceleration (EXP on 1m bars) and lead time vs the 5m version; false alarms per day.
+- [x] Earlier onset on 1m: same 2x lift with VIX, option P&L ~0 both years; no better than 5m EXPVIX.
+- [ ] EXPVIX with real SPXW option bars (IBKR, only unexpired contracts: record live signals' option prices).
+- [ ] EXPVIX exits: hold 15/30/60 min vs trailing exit; only on the forward data once n >= 30 (no new tuning on 2025-26).
 - [ ] Long 0DTE straddle at the open (09:35) vs 10:30 on prior-day GEX rank < 1/3 days; cost from calibration K.
 - [ ] ES vs NQ 1m lead-lag (does NQ lead ES by 1-3 min?) on Yahoo ES=F/NQ=F 1m; trade SPX direction only if lead > cost.
 - [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
