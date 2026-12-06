@@ -24,6 +24,10 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((o['root'], o['cp'], o['k'], o['exp'].day), ('SPXW', 'P', 7400.0, 20))
         self.assertIsNone(G.parse({'option': 'BAD'}))
 
+    def test_calendar_invalid_expiry_is_skipped(self):
+        self.assertIsNone(G.parse({'option': 'SPXW261332C06000000', 'open_interest': 5}))   # month 13
+        self.assertIsNone(G.parse({'option': 'SPXW260231P06000000', 'open_interest': 5}))   # Feb 31
+
     def test_put_heavy_chain_is_negative_and_call_heavy_positive(self):
         neg = G.analyse(chain(7300, [('P', 7300, 50000), ('C', 7300, 1000)]), now=NOW)
         pos = G.analyse(chain(7300, [('C', 7300, 50000), ('P', 7300, 1000)]), now=NOW)
