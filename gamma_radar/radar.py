@@ -34,7 +34,10 @@ def parse(opt):
     if not m:
         return None
     root, ymd, cp, k = m.groups()
-    exp = datetime(2000+int(ymd[:2]), int(ymd[2:4]), int(ymd[4:]), 16, 0, tzinfo=NY)   # PM-settled close (AM roots ignored below)
+    try:
+        exp = datetime(2000+int(ymd[:2]), int(ymd[2:4]), int(ymd[4:]), 16, 0, tzinfo=NY)   # PM-settled close (AM roots ignored below)
+    except ValueError:      # calendar-invalid date in a malformed symbol: skip that row, keep the rest of the chain
+        return None
     return {'root': root, 'exp': exp, 'cp': cp, 'k': int(k)/1000, 'oi': opt.get('open_interest') or 0,
             'iv': opt.get('iv') or 0, 'gamma': opt.get('gamma') or 0}
 
