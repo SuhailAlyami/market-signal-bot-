@@ -1,7 +1,7 @@
 name: forward-shadow
 # Research only: no orders. Daily forward test of the frozen rules (research/forward_shadow/rules.py) on data
 # collected after 2026-12-04 by spx-collect. Result in the run summary; the latest session's paper trades and the
-# running tally go to Telegram (owner request 2026-12-06), only when there is a trade or a final verdict.
+# running tally go to Telegram only once a rule is PROMOTED (proven; owner 2026-12-06: no other messages).
 on:
   pull_request:
     paths:

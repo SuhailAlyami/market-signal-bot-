@@ -32,8 +32,8 @@ def build(res):
         v = s.get('verdict', 'COLLECTING (0/30)')
         mark = '🎯 نجاح مثبت' if v == 'PROMOTE' else '⛔ سقطت' if v == 'DROP' else v
         tally.append(f"{k}: {s.get('n', 0)} صفقة، متوسط {s.get('avg_R', 0):+}R، فوز {s.get('win_pct', 0)}% — {mark}")
-    if not lines:
-        return ''
+    if not lines or not any((res.get(k) or {}).get('verdict') == 'PROMOTE' for k in RULES):
+        return ''   # owner 2026-12-06: message only on a proven rule
     head = '🎯 قاعدة نجحت في الاختبار الأمامي' if any((res.get(k) or {}).get('verdict') == 'PROMOTE' for k in RULES) \
         else f'📒 صفقات ورقية {day}'
     body = [head, '(اختبار أمامي لقواعد مجمّدة على بيانات Yahoo المتأخرة، بحث فقط وليست توصية)', '']
