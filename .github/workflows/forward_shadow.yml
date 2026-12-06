@@ -1,6 +1,7 @@
 name: forward-shadow
-# Research only: no alerts, no orders, no secrets, writes nothing. Daily forward test of the frozen rules
-# (research/forward_shadow/rules.py) on data collected after 2026-12-04 by spx-collect. Result in the run summary.
+# Research only: no orders. Daily forward test of the frozen rules (research/forward_shadow/rules.py) on data
+# collected after 2026-12-04 by spx-collect. Result in the run summary; the latest session's paper trades and the
+# running tally go to Telegram (owner request 2026-12-06), only when there is a trade or a final verdict.
 on:
   pull_request:
     paths:
@@ -11,6 +12,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write     # notify_telegram fallback when Telegram fails
 jobs:
   shadow:
     runs-on: ubuntu-latest
@@ -23,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Rule tests
-        run: python -m unittest test_rules -v
+        run: python -m unittest test_rules test_notify -v
         working-directory: research/forward_shadow
       - name: Read-only checkout of collected data
         if: github.event_name != 'pull_request'
@@ -54,3 +56,18 @@ jobs:
           name: forward-shadow
           path: shadow.json
           retention-days: 90
+      - name: Paper trades to Telegram
+        if: github.event_name != 'pull_request'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
+        run: |
+          python research/forward_shadow/notify.py shadow.json shadow_msg.txt
+          if [ -s shadow_msg.txt ]; then
+            pip install -q exchange_calendars==4.13.2   # notify_telegram imports range_alert/daily_range
+            python agents/notify_telegram.py "🧪 الاختبار الأمامي" shadow_msg.txt
+          else
+            echo "nothing to send"
+          fi
