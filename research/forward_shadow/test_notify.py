@@ -25,7 +25,10 @@ class Notify(unittest.TestCase):
         self.assertIn('❌ خسارة', notify.build(res([dict(T, R=-1.0, points=-10.5, exit=5990.0)])))
 
     def test_promote_headline(self):
-        self.assertIn('🎯', notify.build(res([dict(T, day='2026-12-01')], verdict='PROMOTE')))
+        self.assertIn('🎯', notify.build(res([T], verdict='PROMOTE')))
+
+    def test_final_verdict_not_repeated_on_empty_days(self):
+        self.assertEqual(notify.build(res([dict(T, day='2026-12-07')], verdict='PROMOTE')), '')
 
 
 if __name__ == '__main__':
