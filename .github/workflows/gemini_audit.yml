@@ -84,4 +84,5 @@ jobs:
           TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           TITLE: ${{ steps.ctx.outputs.title }}
         run: |
+          pip install -q exchange_calendars==4.13.2   # notify_telegram imports range_alert/daily_range
           python agents/notify_telegram.py "🔎 تدقيق أسبوعي $(date -u +%F): $TITLE (اقتراحات تحتاج تحقق)" audit.md
