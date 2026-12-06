@@ -7,7 +7,7 @@ import sys,os,csv,bisect,statistics as st,math
 S=sys.argv[1]; sys.argv=['x',S]
 R0=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 exec(open(os.path.join(R0,'liquidity_run_20261205','lrun.py')).read().split('days=load()')[0])
-G=[(r['date'],float(r['gex'])) for r in csv.DictReader(open(os.path.join(S,'DIX.csv')))]; GD=[g[0] for g in G]
+G=sorted((r['date'],float(r['gex'])) for r in csv.DictReader(open(os.path.join(S,'DIX.csv')))); GD=[g[0] for g in G]
 def rank(d):
     i=bisect.bisect_left(GD,d)-1
     if i<251: return None
