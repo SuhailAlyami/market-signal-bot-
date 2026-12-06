@@ -1,0 +1,7 @@
+ALL            2025 n=246 avg pts=-0.40 t=-0.4 win=49%
+ALL            2026 n=216 avg pts=-0.97 t=-1.2 win=44%
+LOW GEX        2025 n=100 avg pts=-1.48 t=-0.8 win=44%
+LOW GEX        2026 n=138 avg pts=-0.45 t=-0.4 win=46%
+BIG r1         2025 n=111 avg pts=-1.42 t=-0.9 win=45%
+BIG r1         2026 n=120 avg pts=-1.21 t=-1.0 win=44%
+baseline last-30m drift (long always, no cost): 0.04
