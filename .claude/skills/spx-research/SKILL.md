@@ -64,6 +64,13 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
 4. Forward shadow paper trades go to Telegram after each session (research/forward_shadow/notify.py).
 
 ## Research backlog (weekly turn takes the first open item; mark done with the result and PR number)
+FOCUS (owner 2026-12-06): early detection of big intraday moves/explosions. No messages to the owner until a method
+is proven (Telegram only on PROMOTE). research/explosion_detect_20261206: acceleration breakout (EXP) has a stable
+~1.6x lift (2x on low-GEX days) but is not profitable on the underlying.
+- [ ] Price EXP/EXPL signals as 0DTE ATM option buys (premium from calibration K x SPX x VIX1D/100 scaled by sqrt of
+      remaining time; Yahoo ^VIX1D daily) and test if the option payoff beats the premium, 2025 -> 2026.
+- [ ] Direction filter for EXP: ES/NQ agreement, 15m trend, prior-day close location; must lift precision in both years.
+- [ ] Earlier onset: 1m acceleration (EXP on 1m bars) and lead time vs the 5m version; false alarms per day.
 - [ ] Long 0DTE straddle at the open (09:35) vs 10:30 on prior-day GEX rank < 1/3 days; cost from calibration K.
 - [ ] ES vs NQ 1m lead-lag (does NQ lead ES by 1-3 min?) on Yahoo ES=F/NQ=F 1m; trade SPX direction only if lead > cost.
 - [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
