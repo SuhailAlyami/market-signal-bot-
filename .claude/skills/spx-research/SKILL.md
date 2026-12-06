@@ -11,6 +11,10 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
   Never ask for or accept passwords/keys in chat (keys go to GitHub Secrets).
 - Test out of sample, keep negative results in `research/`. Beware intrabar look-ahead (see ICT grid below).
 - Owner lost money; do not encourage trading without a proven edge.
+- 2026-12-06 owner gave standing authority: act, fix and merge without asking; keep developing until a real,
+  proven success; the system must keep running on GitHub (free: Gemini review/audit, forward shadow, alerts) if the
+  Claude subscription ends. Claude on GitHub: .github/workflows/claude.yml (needs secret CLAUDE_CODE_OAUTH_TOKEN).
+  Weekly Claude research turn: trigger trig_01L9txgDSZ8HqFJ9GRw47anS (Saturday 16:23 Riyadh).
 - 2026-12-05 owner chose: continue research quietly in the background. Do not report routine negatives; message
   only on a forward-test verdict (PROMOTE/DROP) or a genuinely proven result, or when asked.
 
@@ -57,3 +61,12 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
    GEX; append to research/straddle_gex_20261203/calibration.csv; re-test the GEX<0 straddle idea.
 3. New owner videos: extract frames with ffmpeg (fps=24/duration, tile 6x4), restate the rule, test on Dukascopy
    2025/2026 + Yahoo Nov-Dec, 0.5 pt cost, resolve limit fills on 1m bars, report briefly in Arabic.
+4. Forward shadow paper trades go to Telegram after each session (research/forward_shadow/notify.py).
+
+## Research backlog (weekly turn takes the first open item; mark done with the result and PR number)
+- [ ] Long 0DTE straddle at the open (09:35) vs 10:30 on prior-day GEX rank < 1/3 days; cost from calibration K.
+- [ ] ES vs NQ 1m lead-lag (does NQ lead ES by 1-3 min?) on Yahoo ES=F/NQ=F 1m; trade SPX direction only if lead > cost.
+- [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
+- [ ] VWAP-reversion on high-GEX days (CFD volume as weight), 1m fills, 2025/2026.
+- [ ] Quarter-end / options-expiry (3rd Friday) close behaviour, like the month-end rule.
+- [ ] Opening-range breakout only on GEX < 0 days (direction from break, stop at OR mid), 2025/2026.
