@@ -69,4 +69,4 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
 - [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
 - [ ] VWAP-reversion on high-GEX days (CFD volume as weight), 1m fills, 2025/2026.
 - [ ] Quarter-end / options-expiry (3rd Friday) close behaviour, like the month-end rule.
-- [ ] Opening-range breakout only on GEX < 0 days (direction from break, stop at OR mid), 2025/2026.
+- [x] Opening-range breakout on low-GEX days: no edge (2025 pick +0.09R -> 2026 -0.01R; low GEX worse). orb_gex_20261206
