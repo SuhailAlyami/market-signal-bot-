@@ -30,3 +30,8 @@ side, no IV change). EXP alone: +2.9 pts at 30 min in 2025, -0.2 in 2026; EXPL: 
 Decision: EXPVIX is a candidate, not proven (2026 small, modelled prices). Frozen as rule EXPVIX in
 research/forward_shadow (forward data: Yahoo ^VIX / ^VIX1D 1m now collected). PROMOTE only at >= 30 forward signals
 with the 95% CI of the return on premium above 0. Next: confirm with real SPXW option bars (IBKR) when available.
+
+## Earlier onset on 1m bars (`x1m.py`)
+Same idea on 1m (30-min range break, bar range >= 2x / 3x, optional VIX against, 10-min cooldown). The VIX filter
+again doubles the event rate (lift 1.7-2.3 in both years), but the modelled option P&L is ~0 in both years
+(M3+VIX +1.7 / -0.3 pts, t < 1): the earlier 1m signals are noisier and do not beat the 5m EXPVIX. Keep 5m.

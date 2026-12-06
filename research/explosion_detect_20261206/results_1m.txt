@@ -1,0 +1,4 @@
+M2      | 2025 n= 619 (2.5/day) prec=14.7% lift=1.25 opt30=-0.24pts t=-0.5 | 2026 n= 527 (2.5/day) prec= 9.1% lift=0.99 opt30=-0.42pts t=-1.5
+M2+VIX  | 2025 n= 270 (1.1/day) prec=23.7% lift=2.01 opt30=+0.29pts t=+0.3 | 2026 n= 246 (1.1/day) prec=15.9% lift=1.72 opt30=-0.06pts t=-0.1
+M3      | 2025 n= 152 (0.6/day) prec=19.7% lift=1.67 opt30=+0.79pts t=+0.5 | 2026 n= 164 (0.8/day) prec=12.8% lift=1.39 opt30=-0.47pts t=-0.9
+M3+VIX  | 2025 n=  83 (0.3/day) prec=26.5% lift=2.25 opt30=+1.71pts t=+0.6 | 2026 n= 100 (0.5/day) prec=18.0% lift=1.95 opt30=-0.26pts t=-0.3
