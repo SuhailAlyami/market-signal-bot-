@@ -1,0 +1,70 @@
+name: claude
+# Claude Code on GitHub, next to the Gemini review. Uses the owner's Claude subscription through the repository
+# secret CLAUDE_CODE_OAUTH_TOKEN (created with `claude setup-token`). Without that secret every job exits quietly.
+#  - review: one review comment on each new PR (opened / ready for review), not on every push, to save quota
+#  - mention: write "@claude ..." in a PR or issue comment and Claude answers / works on it
+# Project rules for Claude are in AGENTS.md and .claude/skills (research only, no real orders, no invented quotes).
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+concurrency:
+  group: claude-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Token present?
+        id: tok
+        env:
+          T: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: if [ -n "$T" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::notice::CLAUDE_CODE_OAUTH_TOKEN not set, skipped"; fi
+      - uses: actions/checkout@v4
+        if: steps.tok.outputs.ok == '1'
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        if: steps.tok.outputs.ok == '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            Follow AGENTS.md. Look for correctness bugs, look-ahead / data leakage in research code, timezone and
+            market-hours mistakes, invented prices or option quotes, and anything that could send a wrong alert.
+            Post ONE concise review comment in Arabic with only the findings that matter (severity, file:line,
+            why, fix). If there is nothing important, say so in one line. Do not push commits.
+          claude_args: '--max-turns 15'
+  mention:
+    if: >-
+      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+      contains(github.event.comment.body, '@claude') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Token present?
+        id: tok
+        env:
+          T: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: if [ -n "$T" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::notice::CLAUDE_CODE_OAUTH_TOKEN not set, skipped"; fi
+      - uses: actions/checkout@v4
+        if: steps.tok.outputs.ok == '1'
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        if: steps.tok.outputs.ok == '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: '--max-turns 30'
