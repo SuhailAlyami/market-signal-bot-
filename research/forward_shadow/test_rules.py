@@ -90,6 +90,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules.lrun('d', minutes5(b), minutes(FLAT)), [])
         self.assertEqual(rules.lrun('d', minutes5(FLAT5), minutes(FLAT)), [])
 
+    def expvix_day(self, vix_close):
+        b = list(FLAT5)
+        b[14] = (100, 104, 100, 103.8)            # 10:40 bar: up-break, range 4 >= 2x mean 1.0
+        b[15:21] = [(103.8, 106.2, 103.8, 106)]*6  # SPX keeps rising for 30 min
+        v = [(20, 20.1, 19.9, 20)]*78; v[14] = (20, 20.1, vix_close-0.1, vix_close)
+        return rules.expvix('d', minutes5(b), minutes5(v), 15.0)
+
+    def test_expvix_up_break_with_falling_vix(self):
+        t = self.expvix_day(19.5)
+        self.assertEqual(len(t), 1); self.assertEqual(t[0]['side'], 1); self.assertGreater(t[0]['points'], 0)
+        self.assertGreater(t[0]['premium'], 0.3)
+
+    def test_expvix_needs_vix_against_the_break(self):
+        self.assertEqual(self.expvix_day(20.5), [])
+        self.assertEqual(rules.expvix('d', minutes5(FLAT5), {}, 15.0), [])
+
     def test_summary_verdicts(self):
         self.assertEqual(run.summary([])['n'], 0)
         tr = [dict(R=1.0, points=5.0)]*30

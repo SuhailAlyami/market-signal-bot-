@@ -323,7 +323,7 @@ def collect_breadth(host, rng, pause=1.0):
     return fetched
 
 
-MINUTE_SYMBOLS = ['SPY', 'ES=F', 'NQ=F']   # tradable ETF + futures with pre-market (Yahoo keeps 1m bars ~30 days)
+MINUTE_SYMBOLS = ['SPY', 'ES=F', 'NQ=F', '^VIX', '^VIX1D']   # + VIX/VIX1D for the EXPVIX shadow rule (Yahoo keeps 1m ~30 days)
 
 
 def store_minute_raw(symbol, body, outdir):
@@ -363,7 +363,7 @@ if __name__ == '__main__':
     p.add_argument('--breadth', action='store_true', help='collect 5m bars for SPX and the ten breadth stocks')
     p.add_argument('--breadth-range', default='5d', choices=('5d', '1mo', '60d'))
     p.add_argument('--verify-breadth', action='store_true', help='audit breadth5m/bars5m.json only; no network')
-    p.add_argument('--minute', action='store_true', help='store raw 1m payloads for SPY, ES=F and NQ=F (minute1/)')
+    p.add_argument('--minute', action='store_true', help='store raw 1m payloads for SPY, ES=F, NQ=F, ^VIX and ^VIX1D (minute1/)')
     a = p.parse_args()
     if a.minute:
         res = collect_minute(a.host, a.out)

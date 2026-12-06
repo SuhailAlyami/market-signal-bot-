@@ -43,6 +43,21 @@ def es_bars15(data_dir):
     return [(k, *b15[k]) for k in sorted(b15)]
 
 
+def minute_by_day(data_dir, sym):
+    """Yahoo 1m payloads in minute1/<sym>/ -> {NY date: {minute_of_day: (o, h, l, c)}} for 09:30-16:00."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(data_dir, 'minute1', sym, '*.json.gz'))):
+        r = json.load(gzip.open(f))['chart']['result'][0]; q = r['indicators']['quote'][0]
+        for i, t in enumerate(r.get('timestamp') or []):
+            v = (q['open'][i], q['high'][i], q['low'][i], q['close'][i])
+            if None in v:
+                continue
+            x = datetime.fromtimestamp(t, timezone.utc).astimezone(NY); k = x.hour*60+x.minute
+            if 570 <= k < 960:
+                out.setdefault(x.date().isoformat(), {})[k] = v
+    return out
+
+
 def summary(trades):
     if not trades:
         return dict(n=0)
@@ -64,6 +79,10 @@ def main(argv=None):
         res[name] = dict(summary(tr), trades=tr)
     tr = [t for p, d in zip(ds, ds[1:]) if d > a.since for t in rules.lrun(d, allspx[d], allspx[p])]
     res['LRUN'] = dict(summary(tr), trades=tr)
+    vix, v1d = minute_by_day(a.data_dir, 'VIX'), minute_by_day(a.data_dir, 'VIX1D')
+    tr = [t for d in sorted(spx) for t in rules.expvix(d, spx[d], vix.get(d, {}),
+                                                        (v1d.get(d, {}).get(570) or (None,))[0])]
+    res['EXPVIX'] = dict(summary(tr), trades=tr)
     es = rules.asia4h(es_bars15(a.data_dir))
     tr = [t for t in es if t['day'] > a.since]
     res['ASIA4H'] = dict(summary(tr), trades=tr)

@@ -5,7 +5,7 @@ day with a trade, so verdicts are reported with that day's trades and never repe
 import json
 import sys
 
-RULES = ('ENGULF', 'FVG50', 'LRUN', 'ASIA4H')
+RULES = ('ENGULF', 'FVG50', 'LRUN', 'ASIA4H', 'EXPVIX')
 SIDE = {1: 'شراء (CALL)', -1: 'بيع (PUT)'}
 
 
@@ -27,8 +27,13 @@ def build(res):
         s = res.get(k) or {}
         for t in s.get('trades', []):
             if t['day'] == day:
-                lines.append(f"• {k}: {SIDE.get(t['side'], t['side'])} دخول {t['entry']} وقف {t['stop']} هدف {t['target']}"
-                             f" ← خروج {t['exit']} {outcome(t)}")
+                if k == 'EXPVIX':
+                    lines.append(f"• {k}: {SIDE.get(t['side'], t['side'])} ATM عند {t['entry']} علاوة تقديرية {t['premium']}"
+                                 f" ← بعد 30 دقيقة SPX {t['exit']} {'✅' if t['points'] > 0 else '❌'} {t['points']:+.1f} نقطة"
+                                 f" ({100*t['R']:+.0f}% من العلاوة، تقدير بنموذج)")
+                else:
+                    lines.append(f"• {k}: {SIDE.get(t['side'], t['side'])} دخول {t['entry']} وقف {t['stop']} هدف {t['target']}"
+                                 f" ← خروج {t['exit']} {outcome(t)}")
         v = s.get('verdict', 'COLLECTING (0/30)')
         mark = '🎯 نجاح مثبت' if v == 'PROMOTE' else '⛔ سقطت' if v == 'DROP' else v
         tally.append(f"{k}: {s.get('n', 0)} صفقة، متوسط {s.get('avg_R', 0):+}R، فوز {s.get('win_pct', 0)}% — {mark}")
