@@ -19,10 +19,13 @@ class Notify(unittest.TestCase):
         self.assertEqual(notify.build(res()), '')
         self.assertEqual(notify.build(res([dict(T, day='2026-12-07')])), '')   # only older trades
 
+    def test_unproven_trade_not_sent(self):
+        self.assertEqual(notify.build(res([T])), '')
+
     def test_latest_trade_reported(self):
-        m = notify.build(res([T]))
-        self.assertIn('✅ ربح', m); self.assertIn('FVG50', m); self.assertIn('2026-12-08', m); self.assertIn('ليست توصية', m)
-        self.assertIn('❌ خسارة', notify.build(res([dict(T, R=-1.0, points=-10.5, exit=5990.0)])))
+        m = notify.build(res([T], verdict='PROMOTE'))
+        self.assertIn('✅ ربح', m); self.assertIn('FVG50', m); self.assertIn('ليست توصية', m)
+        self.assertIn('❌ خسارة', notify.build(res([dict(T, R=-1.0, points=-10.5, exit=5990.0)], verdict='PROMOTE')))
 
     def test_promote_headline(self):
         self.assertIn('🎯', notify.build(res([T], verdict='PROMOTE')))

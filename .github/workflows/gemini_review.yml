@@ -2,7 +2,7 @@ name: gemini-review
 # Neutral PR review (Goldfish role) by Google's open-source Gemini CLI (Apache-2.0), using the free AI
 # Studio key already used by this repo (secret GEMINI_API_KEY or GOOGLE_API_KEY).
 # Runs once when a PR opens, or when the owner comments "/gemini" on a PR. No pushes.
-# The result goes to Telegram only, the single notification channel (owner, 2026-11-24): no GitHub comments
+# The result goes to the run summary only (owner 2026-12-06: no Telegram except useful trading messages); no GitHub comments
 # or emails. Separation: the Gemini step never sees the GitHub or Telegram secrets, and the Telegram step
 # never sees the Gemini key.
 on:
@@ -70,20 +70,9 @@ jobs:
             echo "::warning::all free providers failed: $(tail -5 chain.err | tr '\n' ' ')"
           fi
           tail -1 chain.err
-      - name: Send to Telegram
+      - name: Review to the run summary (no Telegram; owner 2026-12-06 wants only useful trading messages)
         if: steps.gemini.outputs.ok == '1' || steps.chain.outputs.ok == '1'
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # Fallback chain when Telegram fails: GitHub issue, then email if SMTP secrets exist (range_alert/notify_chain.py)
-          GITHUB_TOKEN: ${{ github.token }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
-          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
-        run: |   # block scalar: in a plain YAML scalar " #" starts a comment and cut the command
-          pip install -q exchange_calendars==4.13.2   # notify_telegram imports range_alert/daily_range
-          python agents/notify_telegram.py "🐟 مراجعة Gemini — PR #$PR (آلية، تحقق قبل الاعتماد)" review.md
+        run: |
+          { echo "## Gemini review — PR #$PR (automatic, verify before acting)"; echo; cat review.md; } >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,7 @@
 name: gemini-weekly-audit
 # Weekly quality audit by Google's open-source Gemini CLI. Each week covers one focus area from AGENTS.md
-# (data, alerts, research, workflows, tests) and sends the findings plus a single proposed PR to Telegram,
-# the project's single notification channel (no GitHub issues or emails). It reports only and pushes no code.
+# (data, alerts, research, workflows, tests) and writes the findings plus a single proposed PR to the run summary
+# (no Telegram, owner 2026-12-06; the weekly Claude research turn reads and acts on it). It reports only and pushes no code.
 # Runs on Sunday, when the market is closed.
 on:
   schedule:
@@ -69,20 +69,9 @@ jobs:
             echo "::warning::all free providers failed: $(tail -5 chain.err | tr '\n' ' ')"
           fi
           tail -1 chain.err
-      - name: Send to Telegram
+      - name: Audit to the run summary (no Telegram; owner 2026-12-06)
         if: steps.gemini.outputs.ok == '1' || steps.chain.outputs.ok == '1'
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # Fallback chain when Telegram fails: GitHub issue, then email if SMTP secrets exist (range_alert/notify_chain.py)
-          GITHUB_TOKEN: ${{ github.token }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
-          TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           TITLE: ${{ steps.ctx.outputs.title }}
         run: |
-          pip install -q exchange_calendars==4.13.2   # notify_telegram imports range_alert/daily_range
-          python agents/notify_telegram.py "🔎 تدقيق أسبوعي $(date -u +%F): $TITLE (اقتراحات تحتاج تحقق)" audit.md
+          { echo "## Weekly audit $(date -u +%F): $TITLE (suggestions, verify first)"; echo; cat audit.md; } >> "$GITHUB_STEP_SUMMARY"
