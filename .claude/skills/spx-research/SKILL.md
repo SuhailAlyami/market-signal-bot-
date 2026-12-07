@@ -79,7 +79,7 @@ is proven (Telegram only on PROMOTE). research/explosion_detect_20261206: accele
 - [ ] EXPVIX exits: hold 15/30/60 min vs trailing exit; only on the forward data once n >= 30 (no new tuning on 2025-26).
 - [ ] Long 0DTE straddle at the open (09:35) vs 10:30 on prior-day GEX rank < 1/3 days; cost from calibration K.
 - [x] QQQ -> SPX 1m lead-lag: corr 0.03 / 0.007, gross < 0.5 pt cost (leadlag_20261207).
-- [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
+- [x] Gap fill on high-GEX days: +0.13R 2025 -> -0.28R 2026, no edge (gap_fill_gex_20261207).
 - [ ] VWAP-reversion on high-GEX days (CFD volume as weight), 1m fills, 2025/2026.
 - [ ] Quarter-end / options-expiry (3rd Friday) close behaviour, like the month-end rule.
 - [x] Opening-range breakout on low-GEX days: no edge (2025 pick +0.09R -> 2026 -0.01R; low GEX worse). orb_gex_20261206
