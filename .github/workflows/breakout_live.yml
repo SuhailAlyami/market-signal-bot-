@@ -1,7 +1,8 @@
 name: breakout-live
 # Live detector during the SPX session: SPY 5m 30-min box breakout confirmed by a volume surge (render_breakout.py).
 # One job per day loops every 60 s until the last possible entry and sends each signal once to
-# Telegram, at most one a day (owner: one strong trade).
+# Telegram, at most one a day (owner: one strong trade). The same loop runs the EXPVIX explosion alert
+# (expvix_live.py, experimental, owner 2026-12-07; off with repo variable EXPVIX_ALERTS=off).
 on:
   schedule:
     # Several slots because GitHub often starts scheduled jobs hours late (2026-11-25: 7.5 h). The first job that
@@ -40,5 +41,6 @@ jobs:
           TELEGRAM_NOTIFY: ${{ vars.TELEGRAM_NOTIFY || 'on' }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          EXPVIX_ALERTS: ${{ vars.EXPVIX_ALERTS || 'on' }}
           BREAKOUT_MAX_PER_DAY: '1'   # owner 2026-11-29: one trade a day, the first confirmed breakout
         run: python -u render_breakout.py

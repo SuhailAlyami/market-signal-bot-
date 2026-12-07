@@ -18,6 +18,8 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import expvix_live
+
 LOG = logging.getLogger('render_breakout')
 NY, RIYADH = ZoneInfo('America/New_York'), ZoneInfo('Asia/Riyadh')
 N, K, H, T, VOL, TICK = 6, 6, 12, 1.5, 2.0, 0.01
@@ -216,7 +218,7 @@ def relay():
 
 
 def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_spy_5m,
-                relay_fn=None):
+                relay_fn=None, expvix_fetch=None):
     """One live session loop (GitHub Actions job): checks every 60 s from start until the last possible entry
     (15:35 NY, or 5 min after an early close). Exits at once on holidays or when started too early/late."""
     if send is None:
@@ -242,7 +244,10 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
     if not (9*60+45 <= mins <= 15*60):
         print('OUTSIDE_START_WINDOW', x.strftime('%H:%M')); return 0
     state, n = State(os.path.join(os.getenv('HUNTER_STATE_DIR', '.hunter-state'), 'breakout_sent.json')), 0
-    print('BREAKOUT_LIVE_START', x.isoformat())
+    xstate = State(os.path.join(os.getenv('HUNTER_STATE_DIR', '.hunter-state'), 'expvix_sent.json'))
+    # live only with the real feeds (tests that pass a fake SPY fetch do not touch the network)
+    expvix_on = os.getenv('EXPVIX_ALERTS', 'on').lower() != 'off' and (expvix_fetch is not None or fetch is fetch_spy_5m)
+    print('BREAKOUT_LIVE_START', x.isoformat(), 'EXPVIX', 'on' if expvix_on else 'off')
     while True:
         now = now_fn()
         m = now.astimezone(NY)
@@ -252,6 +257,11 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
             n += check(now, state, send, fetch)
         except Exception as e:  # noqa: BLE001  (data problems are logged only, never sent)
             print('CHECK_FAILED', e)
+        if expvix_on:
+            try:   # EXPVIX explosion alert (experimental, owner 2026-12-07), same loop and Telegram channel
+                n += expvix_live.check(now, xstate, send, expvix_fetch or expvix_live.fetch_5m)
+            except Exception as e:  # noqa: BLE001
+                print('EXPVIX_CHECK_FAILED', e)
         sleep(60)
     print('BREAKOUT_LIVE_END sent', n)
     return n
