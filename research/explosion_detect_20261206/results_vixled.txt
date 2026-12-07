@@ -1,0 +1,4 @@
+M2-ANY  | 2025 n= 541 prec=18.9% lift=1.67 opt30=+0.85pts t=+1.5 | 2026 n= 389 prec=14.7% lift=1.76 opt30=-0.92pts t=-2.6
+M2-PRE  | 2025 n= 444 prec=16.7% lift=1.47 opt30=+0.11pts t=+0.3 | 2026 n= 321 prec=13.1% lift=1.57 opt30=-1.45pts t=-4.1
+M3-ANY  | 2025 n= 216 prec=24.5% lift=2.17 opt30=+2.09pts t=+1.8 | 2026 n= 168 prec=17.3% lift=2.07 opt30=-0.83pts t=-1.6
+M3-PRE  | 2025 n= 149 prec=20.8% lift=1.84 opt30=+1.17pts t=+1.7 | 2026 n= 115 prec=12.2% lift=1.46 opt30=-2.06pts t=-3.9

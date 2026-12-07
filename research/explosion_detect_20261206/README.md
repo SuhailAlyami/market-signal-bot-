@@ -35,3 +35,9 @@ with the 95% CI of the return on premium above 0. Next: confirm with real SPXW o
 Same idea on 1m (30-min range break, bar range >= 2x / 3x, optional VIX against, 10-min cooldown). The VIX filter
 again doubles the event rate (lift 1.7-2.3 in both years), but the modelled option P&L is ~0 in both years
 (M3+VIX +1.7 / -0.3 pts, t < 1): the earlier 1m signals are noisier and do not beat the 5m EXPVIX. Keep 5m.
+
+## VIX-led early warning (`xvix.py`, 2026-12-07)
+A VIX 5m shock (>= 2x / 3x its recent mean move) flags SPX explosions in the opposite direction with a ~1.5-2.2x lift
+in both years, also before SPX breaks its range (PRE). But the modelled option bought at that moment loses in 2026
+(-0.8 to -2.1 pts at 30 min, t down to -4); 2025 was +0.1..+2.1. Earlier warning, but the move does not pay the
+premium on average. EXPVIX (SPX acceleration confirmed + VIX against) stays the only candidate.
