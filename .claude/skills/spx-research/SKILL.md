@@ -78,7 +78,7 @@ is proven (Telegram only on PROMOTE). research/explosion_detect_20261206: accele
 - [ ] EXPVIX with real SPXW option bars (IBKR, only unexpired contracts: record live signals' option prices).
 - [ ] EXPVIX exits: hold 15/30/60 min vs trailing exit; only on the forward data once n >= 30 (no new tuning on 2025-26).
 - [ ] Long 0DTE straddle at the open (09:35) vs 10:30 on prior-day GEX rank < 1/3 days; cost from calibration K.
-- [ ] ES vs NQ 1m lead-lag (does NQ lead ES by 1-3 min?) on Yahoo ES=F/NQ=F 1m; trade SPX direction only if lead > cost.
+- [x] QQQ -> SPX 1m lead-lag: corr 0.03 / 0.007, gross < 0.5 pt cost (leadlag_20261207).
 - [ ] Overnight gap fill on high-GEX days using 24h US500 bars (gap = 09:30 open vs 16:00 prior close).
 - [ ] VWAP-reversion on high-GEX days (CFD volume as weight), 1m fills, 2025/2026.
 - [ ] Quarter-end / options-expiry (3rd Friday) close behaviour, like the month-end rule.
