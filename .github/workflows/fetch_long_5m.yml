@@ -1,0 +1,29 @@
+name: fetch-long-5m (one-off research data)
+on:
+  push:
+    branches: [data/long-5m]
+    paths: [.github/workflows/fetch_long_5m.yml]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Download Dukascopy US500 and VIX CFD 5m bid 2012-2024 (keyless)
+        run: |
+          mkdir -p research/data_long_5m
+          for y in $(seq 2012 2024); do
+            for i in usa500idxusd volidxusd; do
+              npx --yes dukascopy-node -i $i -from $y-01-01 -to $((y+1))-01-01 -t m5 -p bid -f csv -dir dl -fn ${i}_$y -r 3 -bs 10 -bp 1000 || echo "FAILED $i $y"
+              [ -s dl/${i}_$y.csv ] && gzip -c dl/${i}_$y.csv > research/data_long_5m/${i}_m5_$y.csv.gz
+            done
+          done
+          ls -la research/data_long_5m
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/data_long_5m && git commit -m "data: Dukascopy US500 + VIX CFD 5m bid 2012-2024" && git push
