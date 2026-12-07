@@ -41,3 +41,17 @@ A VIX 5m shock (>= 2x / 3x its recent mean move) flags SPX explosions in the opp
 in both years, also before SPX breaks its range (PRE). But the modelled option bought at that moment loses in 2026
 (-0.8 to -2.1 pts at 30 min, t down to -4); 2025 was +0.1..+2.1. Earlier warning, but the move does not pay the
 premium on average. EXPVIX (SPX acceleration confirmed + VIX against) stays the only candidate.
+
+## Long out-of-sample test (`xlong.py`, pre-registered in PR #146, run 2026-12-07)
+Data limitation found only after the fetch: the Dukascopy VIX CFD starts in 2022, so only 2022-2024 (3 of the 13
+planned years) can be tested; US500 5m exists for 2012-2024 (branch data/long-5m).
+| year | signals | event lift | modelled option P&L at 30 min |
+|---|---|---|---|
+| 2022 | 38 | 1.05 | +6.09 pts (t=2.5) |
+| 2023 | 84 | 3.47 | +1.05 (t=1.4) |
+| 2024 | 67 | 0.65 | -0.73 (t=-1.2) |
+Pooled 2022-2024: n=189, +1.43 pts, t=2.20; positive in 2 of 3 years. With 2025 (+4.4) and 2026 (+0.4): 4 of 5
+years positive. The pre-registered rule (>= 9 of 13 years) cannot be met with 3 years and prints FAIL; it is not
+rewritten after seeing the data. Honest reading: INCONCLUSIVE, mildly supportive (pooled t 2.2) but uneven (2024
+negative, detection lift < 1 in 2024). The live alert stays on only because the owner asked for it, labelled
+experimental; the forward shadow test (30 signals) remains the deciding test.
