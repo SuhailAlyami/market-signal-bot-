@@ -1,0 +1,7 @@
+year  signals  lift   opt30 pts (t)
+2022     38   1.05   +6.09 (+2.5)
+2023     84   3.47   +1.05 (+1.4)
+2024     67   0.65   -0.73 (-1.2)
+
+pooled 2012-2024: n=189 opt30=+1.43 pts t=+2.20; positive years 2/3
+VERDICT: FAIL

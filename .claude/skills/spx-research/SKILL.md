@@ -64,7 +64,7 @@ description: Project state, rules and research memory for the SPX 0DTE signal bo
 4. Forward shadow paper trades go to Telegram after each session (research/forward_shadow/notify.py).
 
 ## Research backlog (weekly turn takes the first open item; mark done with the result and PR number)
-LIVE (owner 2026-12-07 asked to adopt it): EXPVIX Telegram alert in the breakout-live job (expvix_live.py), labelled
+LIVE (owner 2026-12-07 asked to adopt it; long test 2022-24 inconclusive: +6.1/+1.1/-0.7 pts, pooled t 2.2): EXPVIX Telegram alert in the breakout-live job (expvix_live.py), labelled
 experimental/unproven, max 3 a day, no option quotes; turn off with repo variable EXPVIX_ALERTS=off if DROPped.
 FOCUS (owner 2026-12-06): early detection of big intraday moves/explosions. No messages to the owner until a method
 is proven (Telegram only on PROMOTE). research/explosion_detect_20261206: acceleration breakout (EXP) has a stable
