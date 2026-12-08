@@ -20,7 +20,7 @@ def ex(m,e,stop,tgt,t0):
         if z[1]>=tgt: return tgt
         last=z[3]
     return last
-def setups(B,tf):
+def setups(B,tf,M):
     out=[]
     for k in range(12,len(B)-2):
         if not 600<=B[k][0]<=900: continue
@@ -31,10 +31,14 @@ def setups(B,tf):
         R=H-L
         if R<2: continue
         z0,z1=H-0.79*R,H-0.618*R
+        lim=H-0.705*R; done_lim=False
         for q in range(j,min(j+24,len(B))):
             if B[q][4]<L or B[q][0]>900: break
+            if not done_lim and B[q][3]<=lim:          # LIM705: limit order at 0.705 (video 2, 2026-12-08)
+                fm=next((x for x in range(B[q][0],B[q][0]+tf) if x in M and M[x][2]<=lim),None)
+                if fm is not None: out.append(('LIM705',lim,z0-0.25,L,H,fm)); done_lim=True
             if z0<=B[q][3]<=z1 and B[q][4]>B[q][1]:
-                out.append((B[q][4],z0-0.25,L,H,B[q][0]+tf)); break
+                out.append(('CANDLE',B[q][4],z0-0.25,L,H,B[q][0]+tf)); break
     return out
 days=load(); res={}
 for d,m0 in days.items():
@@ -42,8 +46,9 @@ for d,m0 in days.items():
     for sd in (1,-1):
         m={k:((v[0],v[1],v[2],v[3]) if sd>0 else (-v[0],-v[2],-v[1],-v[3])) for k,v in m0.items()}
         for tf in (5,15):
-            for e,s79,L,H,t0 in setups(agg(m,tf),tf):
+            for ent,e,s79,L,H,t0 in setups(agg(m,tf),tf,m):
                 for sv,stop in (('STOP79',s79),('STOP1',L)):
+                    sv=sv if ent=='CANDLE' else ent+'-'+sv
                     r=e-stop
                     if r<0.5 or H-e<0.5: continue
                     key=(tf,sv)
@@ -56,4 +61,4 @@ def stat(x):
     return f"n={len(x):3d} R={mu:+.3f} t={mu/se:+.1f} win={100*sum(w for _,w in x)/len(x):.0f}%"
 for k,v in sorted(res.items()):
     a=[(r,w) for d,r,w in v if d<'2026']; b=[(r,w) for d,r,w in v if '2026'<=d<'2026-11-11']; c=[(r,w) for d,r,w in v if d>='2026-11-11']
-    print(f"{k[0]:2d}m {k[1]:6s} | 2025 {stat(a):34s} | 2026 {stat(b):34s} | Nov-Dec {stat(c)}")
+    print(f"{k[0]:2d}m {k[1]:13s} | 2025 {stat(a):34s} | 2026 {stat(b):34s} | Nov-Dec {stat(c)}")
