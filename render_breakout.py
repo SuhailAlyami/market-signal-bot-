@@ -24,6 +24,11 @@ LOG = logging.getLogger('render_breakout')
 NY, RIYADH = ZoneInfo('America/New_York'), ZoneInfo('Asia/Riyadh')
 N, K, H, T, VOL, TICK = 6, 6, 12, 1.5, 2.0, 0.01
 MAX_PER_DAY = int(os.getenv('BREAKOUT_MAX_PER_DAY', '3'))
+# Yahoo is not a verified realtime feed. A completed 5m bar may only be
+# surfaced as a fresh research observation for two minutes after bar end;
+# the old 10-minute window could present a ~15-minute-old decision as live.
+MAX_SIGNAL_AGE = timedelta(minutes=2)
+SOURCE = 'Yahoo SPY 5m (delayed/unverified)'
 # NYSE (nyse.com, checked 2026-11-24); extend yearly.
 HOLIDAYS = {'2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07',
             '2026-11-26', '2026-12-25', '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18',
@@ -85,6 +90,8 @@ def trades(B):
                 break
             if not (up or dn):
                 continue
+            if any(B[q][0]-B[q-1][0] != timedelta(minutes=5) for q in range(j-19, j+1)):
+                break  # gapped Yahoo bars cannot support box/ATR/volume claims
             avg = sum(b[5] for b in B[j-20:j])/20
             if not avg or B[j][5] < VOL*avg:
                 break
@@ -113,14 +120,16 @@ def trades(B):
     return out
 
 
-def message(x):
+def message(x, now=None):
     rt = lambda t: t.astimezone(RIYADH).strftime('%H:%M')
+    age_text = 'غير متاح' if now is None else f"{max(0, int((now-(x['entry_t']+timedelta(minutes=5))).total_seconds()))} ثانية"
     return '\n'.join([
         f"👀 للمراقبة فقط — ليس توصية دخول: كسر صندوق مع حجم {'لأعلى 📈' if x['d'] > 0 else 'لأسفل 📉'}",
-        f"SPY: دخول {x['e']:.2f} | وقف {x['stop']:.2f} | هدف {x['tgt']:.2f} (1.5 × المخاطرة)",
-        f"≈ SPX: دخول {x['e']*10:,.0f} | وقف {x['stop']*10:,.0f} | هدف {x['tgt']*10:,.0f}",
+        f"SPY: مستوى الكسر {x['e']:.2f} | إلغاء مرجعي {x['stop']:.2f} | هدف مرجعي {x['tgt']:.2f} (1.5 × المخاطرة)",
+        f"≈ SPX: مستوى الكسر {x['e']*10:,.0f} | إلغاء مرجعي {x['stop']*10:,.0f} | هدف مرجعي {x['tgt']*10:,.0f}",
         f"الحجم {x['vol_x']:.1f}× المتوسط | شمعة {rt(x['entry_t'])}–{rt(x['entry_t']+timedelta(minutes=5))} الرياض | خروج بعد ساعة كحد أقصى",
-        "بلا ميزة: عند الدخول بعد إغلاق الشمعة (كما يصلك التنبيه) كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط.",
+        f"المصدر: {SOURCE} | عمر الشمعة عند الرصد: {age_text} | تحقق من سعر الوسيط قبل أي قرار.",
+        "بلا ميزة مثبتة: عند الدخول بعد إغلاق الشمعة كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط، وليس أمر دخول.",
     ])
 
 
@@ -149,7 +158,7 @@ class State:
 
 
 def check(now, state, send, fetch=fetch_spy_5m):
-    """One pass. Sends new entries whose bar completed in the last 10 minutes, at most MAX_PER_DAY a day."""
+    """One pass. Sends only bars completed within MAX_SIGNAL_AGE; older Yahoo data fails closed."""
     x = now.astimezone(NY)
     d = x.date()
     if not is_session(d) or not (600 <= x.hour*60+x.minute <= close_mins(d)+5):
@@ -159,11 +168,11 @@ def check(now, state, send, fetch=fetch_spy_5m):
     for tr in trades(B):
         key = tr['entry_t'].isoformat()
         age = now - (tr['entry_t']+timedelta(minutes=5))
-        if key in state.sent(d.isoformat()) or not (timedelta(0) <= age <= timedelta(minutes=10)):
+        if key in state.sent(d.isoformat()) or not (timedelta(0) <= age <= MAX_SIGNAL_AGE):
             continue
         if len(state.sent(d.isoformat())) >= MAX_PER_DAY:
             break
-        if send(message(tr)):
+        if send(message(tr, now)):
             state.add(d.isoformat(), key)
             n += 1
     return n
@@ -196,7 +205,8 @@ def start(token=None, chat_id=None):
                 check(datetime.now(timezone.utc), state, send)
             except Exception as e:  # noqa: BLE001  (data problems are logged only)
                 LOG.warning('breakout check failed: %s', e)
-            time.sleep(60)
+            from poll_schedule import seconds_until_boundary
+            time.sleep(seconds_until_boundary(datetime.now(timezone.utc), 60))
     th = threading.Thread(target=loop, daemon=True, name='breakout-alerts')
     th.start()
     LOG.info('breakout alerts ON (max %d a day)', MAX_PER_DAY)
@@ -262,7 +272,8 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
                 n += expvix_live.check(now, xstate, send, expvix_fetch or expvix_live.fetch_5m)
             except Exception as e:  # noqa: BLE001
                 print('EXPVIX_CHECK_FAILED', e)
-        sleep(60)
+        from poll_schedule import seconds_until_boundary
+        sleep(seconds_until_boundary(now_fn(), 60))
     print('BREAKOUT_LIVE_END sent', n)
     return n
 

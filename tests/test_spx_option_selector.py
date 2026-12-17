@@ -22,6 +22,7 @@ class SelectorTests(unittest.TestCase):
         result = pick([quote(strike=5820), quote()])
         self.assertEqual(result.strike, 5800)
         self.assertEqual(result.mid, 8.25)
+        self.assertEqual(result.spread_points, 0.5)
         self.assertTrue(result.research_only)
 
     def test_missing_feed_fails_closed(self):
@@ -38,6 +39,7 @@ class SelectorTests(unittest.TestCase):
     def test_wrong_contract_or_bad_market_fails_closed(self):
         for changes in [dict(expiry="2026-10-20"), dict(symbol="SPY"),
                         dict(right="P"), dict(ask=11), dict(bid=0),
+                        dict(bid=8.0, ask=8.8), dict(bid=0.05, ask=0.20),
                         dict(strike=6000), dict(multiplier=10)]:
             with self.subTest(changes=changes):
                 self.assertIsNone(pick([quote(**changes)]))

@@ -18,6 +18,7 @@ import pandas as pd
 from ibkr_feed_preflight import inspect as inspect_auth
 from ny_intraday_shadow import session_at, run as ny_run
 from globex_render_worker import create_runtime, run_once
+from poll_schedule import seconds_until_boundary
 
 
 def default_state_dir():
@@ -110,7 +111,7 @@ def cycle(directory, *, now=None, clock=None, fetch=None, auth=None, canonical=N
 
 
 def run_loop(directory, *, interval=60, max_hours=16, once=False, clock=None,
-             monotonic=None, sleep=None, tick=None):
+             monotonic=None, sleep=None, tick=None, align_to_boundary=True):
     if interval<60 or not 0<max_hours<=24:
         raise ValueError('interval_at_least_60_seconds_and_hours_in_0_24_required')
     clock=clock or (lambda:datetime.now(timezone.utc))
@@ -140,13 +141,22 @@ def run_loop(directory, *, interval=60, max_hours=16, once=False, clock=None,
                           'cycles':count,'notifications_enabled':False}),flush=True)
         if once or report['status'] in {'NY_CLOSED','NONTRADING_DAY','AUTHORIZATION_REQUIRED'}:
             break
-        # Start-to-start cadence; network time is not added to the interval.
-        remaining=min(interval-(monotonic()-started),deadline-monotonic())
+        # Start-to-start cadence aligned just after the bar boundary when
+        # possible; network time is not added and overruns never burst.
+        if align_to_boundary:
+            remaining=min(seconds_until_boundary(clock(), interval),deadline-monotonic())
+            if monotonic()-started >= interval:
+                remaining=max(min(5.,deadline-monotonic()),remaining)
+        else:
+            remaining=min(interval-(monotonic()-started),deadline-monotonic())
         # Short sleeps allow interruption without a long uninterruptible wait.
+        # Fix the wake target first: recomputing the next boundary after
+        # crossing it would incorrectly add another full interval.
+        wake_at=monotonic()+remaining
         while remaining>0:
             nap=min(remaining,1.)
             sleep(nap)
-            remaining=min(interval-(monotonic()-started),deadline-monotonic())
+            remaining=min(wake_at-monotonic(),deadline-monotonic())
     return report
 
 

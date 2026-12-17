@@ -26,11 +26,29 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan['entry_zone'],[99.75,100.25])
         self.assertEqual(plan['targets'],[101.5,102.75])
         self.assertEqual(plan['research_readiness'],'NOT_READY')
+        self.assertEqual(plan['cost_points_assumed'],0.5)
+        self.assertAlmostEqual(plan['net_reward_risk_at_targets'][0],0.6)
 
     def test_rechecks_volume_trend_and_risk(self):
         for change in [dict(rvol=.5),dict(trend_5=-1),dict(trend_15=-1),dict(move=-1),dict(atr=.1)]:
             with self.subTest(change=change),patch('es_signal_plan.causal_features',return_value={**self.features,**change}):
                 self.assertIsNone(complete_plan(self.event,self.frame)[0])
+
+    def test_cost_stress_blocks_thin_spx_plan(self):
+        event={**self.event,'symbol':'SPX'}
+        with patch('es_signal_plan.causal_features',return_value=self.features):
+            plan,reason=complete_plan(event,self.frame,tick_size=0.01)
+        self.assertIsNone(plan); self.assertEqual(reason,'risk_or_entry_invalid')
+
+    def test_session_and_chase_gates(self):
+        from datetime import datetime, timezone
+        with patch('es_signal_plan.causal_features',return_value=self.features):
+            plan,reason=complete_plan(self.event,self.frame,now=datetime(2026,10,22,2,0,tzinfo=timezone.utc))
+        self.assertIsNone(plan); self.assertEqual(reason,'outside_regular_hours')
+        extended={**self.event,'level':97.0}
+        with patch('es_signal_plan.causal_features',return_value=self.features):
+            plan,reason=complete_plan(extended,self.frame)
+        self.assertIsNone(plan); self.assertEqual(reason,'entry_extended_beyond_1atr')
 
     def test_does_not_plan_setup_or_missing_history(self):
         self.assertIsNone(complete_plan({**self.event,'state':'SETUP'},self.frame)[0])

@@ -1,0 +1,49 @@
+{
+  "protocol_id": "expvix-real-quotes-v1",
+  "frozen_at": "2026-12-18T00:19:00+03:00",
+  "first_eligible_session": "2026-12-18",
+  "status": "FORWARD_SHADOW_ONLY_NOT_READY",
+  "rule": "Unchanged EXPVIX signal definition from rules.py: 5m SPX close beyond prior 12-bar high/low, range at least 2x prior mean range, VIX 5m moves against the break, 10:00-15:00 America/New_York.",
+  "signal_selection": {
+    "first_signal_only_per_30_minutes": true,
+    "max_signals_per_session": 3,
+    "decision_time": "actual receipt time, never bar timestamp alone"
+  },
+  "instrument": {
+    "symbol": "SPXW",
+    "expiry": "same America/New_York session",
+    "right": "CALL for up break, PUT for down break",
+    "strike": "nearest listed 5-point strike to SPX at receipt",
+    "entry": "observed ask at receipt",
+    "exit": "observed bid 30 minutes after receipt",
+    "max_quote_age_seconds": 10,
+    "max_spread_points": 0.75,
+    "max_spread_pct_of_mid": 0.10,
+    "crossed_or_stale_quote": "censored, never filled from a model"
+  },
+  "costs": {
+    "primary_net_points": "exit_bid - entry_ask - fees_points",
+    "mandatory_stress_points": 1.0,
+    "stressed_net_points": "primary_net_points - 1.0"
+  },
+  "metrics": [
+    "precision and recall for independent 0.25% directional events within 30 minutes",
+    "false alarms per observed session",
+    "lead minutes from receipt to first completed 1m close reaching 25% of event target",
+    "mean and session-cluster bootstrap CI for stressed net points",
+    "comparison with EXP and BRK baselines on the same sessions"
+  ],
+  "look_rule": {
+    "count_only_before_n": 150,
+    "minimum_scored_signals": 150,
+    "minimum_sessions": 100,
+    "promote_only_if": "session-cluster bootstrap 95% lower bound for stressed net points > 0 and precision exceeds EXP baseline",
+    "otherwise": "DROP or continue collecting; no parameter change without restarting"
+  },
+  "prohibitions": [
+    "no model-priced fills",
+    "no Yahoo-delayed signal labelled live",
+    "no retuning on consumed holdouts",
+    "no real-money orders from this protocol"
+  ]
+}

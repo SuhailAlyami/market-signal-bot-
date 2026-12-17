@@ -116,3 +116,38 @@ This is **read-only**; it does not place orders, forward credentials, or automat
 
 Cboe DataShop 1-minute option quote interval files are delayed ~15 minutes; unsuitable for 0DTE early alerts. Cboe All Access API has a limited trial but live OPRA options prices require separate licensed market data. No scraping or unauthorized redistribution.
 
+
+## Latency/fail-closed update (local branch)
+
+- Yahoo intraday research alerts (`render_breakout.py`, `expvix_live.py`,
+  `or30_sweep.py`, month-end last-10) now fail closed when the completed bar
+  is more than 120 seconds old. Messages name Yahoo as delayed/unverified,
+  show bar age, and label levels as research references rather than entries.
+  This does **not** make Yahoo realtime; with a ~10-15 minute provider delay
+  these alerts are expected to be suppressed until a verified feed replaces it.
+- MCP polling remains 60 seconds by default/minimum because each cycle is
+  call-amplified and no verified IBKR quota/backoff contract is recorded in
+  this repo. Polls are aligned to just after the minute boundary and use
+  start-to-start cadence with a minimum post-overrun gap, reducing arbitrary
+  phase delay without increasing request rate. The +2s offset is a local
+  scheduling assumption to measure in shadow, not a provider latency claim.
+- Gateway streaming now maintains provisional 15s/30s sampled-last bars in
+  heartbeat/frame metadata. They have no synthesized volume, are
+  `notify_eligible=false`, and must not advance canonical completed-bar
+  state or TRIGGER confirmation.
+- `python detector_metrics.py <shadow.jsonl>` reports state counts,
+  setup-to-trigger conversion, median detection delay, and a false-trigger
+  proxy from recorded 5-minute underlying outcomes. Lead time versus
+  movement onset and option P&L remain unobservable from the journal.
+
+### What still requires owner/host/entitlement
+
+1. Authorize IBKR MCP on the same persistent host that runs the collector,
+   or keep TWS/IB Gateway running on an owner-controlled always-on machine.
+2. Confirm API market-data entitlements for SPX index and OPRA options (and
+   CME futures if ES/NQ are used); do not buy subscriptions without explicit
+   owner approval.
+3. Measure repeated fresh trade/quote timestamps and bar receipt delay over
+   multiple open sessions before enabling any executable alert.
+4. GitHub Actions/Render free scheduling and ephemeral state cannot guarantee
+   low latency or durable dedupe. A persistent host is required for that.

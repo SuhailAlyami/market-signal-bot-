@@ -80,7 +80,7 @@ health and exposes the last completed bar and heartbeat age. Telegram credential
 are optional; no experimental market notifications are sent. Legacy Asia/US/FVG
 scanners are archived for comparison and are not launched by the main process.
 
-`HUNTER_CHECK_SECONDS` defaults to 60 (minimum 60); `HUNTER_STATE_DIR` defaults to
+`HUNTER_CHECK_SECONDS` defaults to 60 (minimum 60) and polls are aligned just after the minute boundary; `HUNTER_STATE_DIR` defaults to
 `.hunter-state`. Run one process against each state directory. Local atomic JSON
 survives process restart on a retained filesystem. Render free replacement can
 erase it; Actions cache and scheduling are best effort. No durable-storage or

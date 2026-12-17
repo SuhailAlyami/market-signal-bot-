@@ -135,7 +135,7 @@ class HunterRuntime:
         self.detector = detector or experimental_candidate
         self.market_active = market_active
         self.price_context_status = {}
-        self.state = {"version": 1, "symbols": {}, "pending": [], "notifications": {}}
+        self.state = {"version": 1, "symbols": {}, "pending": [], "notifications": {}, "risk": {}}
         self.persistence_error = None
         try:
             if self.state_path.exists():
@@ -144,6 +144,11 @@ class HunterRuntime:
                     raise ValueError("invalid state schema")
                 if not isinstance(loaded.get("pending"), list) or not isinstance(loaded.get("notifications"), dict):
                     raise ValueError("invalid state schema")
+                if not isinstance(loaded.get("risk", {}), dict):
+                    raise ValueError("invalid risk state")
+                loaded.setdefault("risk", {})
+                if loaded["risk"].get("block_until"):
+                    utc(datetime.fromisoformat(loaded["risk"]["block_until"]))
                 for item in loaded["symbols"].values():
                     if not isinstance(item, dict):
                         raise ValueError("invalid symbol state")
@@ -209,7 +214,8 @@ class HunterRuntime:
                                           "bar_end": bar_end, "price": price,
                                           "detected_at": now.isoformat(),
                                           "outcome_start": pd.Timestamp(now).ceil("min").isoformat(),
-                                          "direction": scenario["direction"], "horizon_minutes": 5})
+                                          "direction": scenario["direction"], "horizon_minutes": 5,
+                                          "phase": phase})
         return event
 
     def _resolve_outcomes(self, symbol, data, now):
@@ -242,15 +248,58 @@ class HunterRuntime:
             terminal = float(future.Close.iloc[-1])
             best = float(future.High.max()) if direction > 0 else float(future.Low.min())
             worst = float(future.Low.min()) if direction > 0 else float(future.High.max())
+            self._record_trigger_outcome_risk(item, direction * (terminal - entry), now)
             self._record({"record_type": "outcome", **item, "observed_at": now.isoformat(),
                           "status": "observed", "outcome_bar_end": target_end.isoformat(),
                           "outcome_timing": "five_full_minutes_after_detection_boundary",
                           "entry_reference_price": entry, "entry_reference_is_fill": False,
                           "underlying_return_bps": direction * (terminal / entry - 1) * 10000,
+                          "underlying_points": direction * (terminal - entry),
+                          "net_points_cost_1": direction * (terminal - entry) - 1.0,
+                          "net_points_cost_2": direction * (terminal - entry) - 2.0,
                           "favorable_excursion_bps": direction * (best / entry - 1) * 10000,
                           "adverse_excursion_bps": direction * (worst / entry - 1) * 10000,
+                          "favorable_excursion_points": direction * (best - entry),
+                          "adverse_excursion_points": direction * (worst - entry),
                           "option_pnl": None, "execution_assumed": False})
         self.state["pending"] = remaining
+
+    def _record_trigger_outcome_risk(self, item, gross_points, now):
+        """Circuit breaker: stop new setups after repeated failed triggers.
+
+        This is loss protection, not a claim that the next signal would lose.
+        Two gross-false triggers or -3 points after the 1-point cost stress in
+        one NY session blocks new setups for two hours.  State is persisted by
+        poll(); old pending records without a phase are not retroactively
+        classified as triggers.
+        """
+        if item.get("phase") != "TRIGGER":
+            return
+        session = pd.Timestamp(item["outcome_start"]).tz_convert(NY).date().isoformat()
+        risk = self.state.setdefault("risk", {})
+        if risk.get("session") != session:
+            risk.update(session=session, trigger_outcomes=0, false_triggers=0,
+                        consecutive_false_triggers=0, net_points_cost_1=0.0)
+            risk.pop("block_until", None)
+            risk.pop("block_reason", None)
+        net = gross_points - 1.0
+        risk["trigger_outcomes"] = int(risk.get("trigger_outcomes", 0)) + 1
+        risk["net_points_cost_1"] = float(risk.get("net_points_cost_1", 0.0)) + net
+        if gross_points <= 0:
+            risk["false_triggers"] = int(risk.get("false_triggers", 0)) + 1
+            risk["consecutive_false_triggers"] = int(
+                risk.get("consecutive_false_triggers", 0)) + 1
+        else:
+            risk["consecutive_false_triggers"] = 0
+        if risk["false_triggers"] >= 2 or risk["net_points_cost_1"] <= -3.0:
+            risk["block_until"] = (now + timedelta(hours=2)).isoformat()
+            risk["block_reason"] = "false_trigger_circuit_breaker"
+            self._record({"record_type": "risk_block", "symbol": item["symbol"],
+                          "detected_at": now.isoformat(), "session": session,
+                          "false_triggers": risk["false_triggers"],
+                          "net_points_cost_1": risk["net_points_cost_1"],
+                          "block_until": risk["block_until"],
+                          "reason": risk["block_reason"], "notify_eligible": False})
 
     def _cancel(self, symbol, now, status, reason):
         state = self.state["symbols"].setdefault(symbol, {})
@@ -266,8 +315,9 @@ class HunterRuntime:
     def reject_plan(self, event, reason):
         """Release only the rejected trigger, never a newer scenario or dedupe.
 
-        A strategy/risk rejection is not an entered position and earns no
-        position lifetime or cooldown. Durable bar dedupe still forbids replay.
+        A strategy/risk rejection is not an entered position, but it does
+        earn the normal cooldown: otherwise a persistent candidate can loop
+        SETUP -> TRIGGER -> reject -> SETUP every few bars.
         """
         if event.get('state') != 'TRIGGER' or self.persistence_error:
             return False
@@ -279,6 +329,10 @@ class HunterRuntime:
         if hashlib.sha256(key.encode()).hexdigest()[:24] != event.get('event_id'):
             return False
         state.pop('active')
+        cooldown_start = max(datetime.fromisoformat(event['bar_end']),
+                             datetime.fromisoformat(event.get('detected_at') or event['bar_end']))
+        state['cooldown_until'] = (cooldown_start + timedelta(minutes=COOLDOWN_MINUTES)).isoformat()
+        state['plan_rejection_count'] = int(state.get('plan_rejection_count', 0)) + 1
         try:
             self._record({'record_type':'plan_rejection','event_id':event['event_id'],
                 'symbol':event['symbol'],'bar_end':event['bar_end'],'reason':reason,
@@ -301,6 +355,12 @@ class HunterRuntime:
             elapsed = datetime.fromisoformat(end) - datetime.fromisoformat(active["started_at"])
             direction = active["direction"]
             invalid = direction * (price - active["invalidation"]) <= 0
+            if active["phase"] == "TRIGGER":
+                # A delivered trigger's stop is touched intrabar even if the
+                # close recovers; SETUP keeps close-only invalidation to
+                # avoid wick churn before confirmation.
+                extreme = float(row.Low) if direction > 0 else float(row.High)
+                invalid = invalid or direction * (extreme - active["invalidation"]) <= 0
             if invalid or elapsed >= timedelta(minutes=EXPIRY_MINUTES):
                 phase = "EXIT" if active["phase"] == "TRIGGER" else "INVALIDATION"
                 events.append(self._event(symbol, phase, active, now, end, price,
@@ -317,7 +377,16 @@ class HunterRuntime:
         else:
             candidate = self.detector(data, index)
             cooled = not state.get("cooldown_until") or end >= state["cooldown_until"]
-            if candidate and cooled:
+            risk_block_until = self.state.get("risk", {}).get("block_until")
+            risk_blocked = bool(risk_block_until and end < risk_block_until)
+            valid_candidate = bool(candidate) and candidate.get("direction") in (-1, 1) and all(
+                isinstance(candidate.get(key), (int, float))
+                and not isinstance(candidate.get(key), bool)
+                and math.isfinite(candidate[key])
+                for key in ("level", "invalidation", "atr", "rvol")) and candidate["atr"] > 0 and (
+                candidate["invalidation"] < candidate["level"] if candidate["direction"] > 0
+                else candidate["invalidation"] > candidate["level"])
+            if valid_candidate and cooled and not risk_blocked:
                 active = {**candidate, "phase": "SETUP", "started_at": end, "confirmation_bars": 0}
                 state["active"] = active
                 events.append(self._event(symbol, "SETUP", active, now, end, price, "experimental_causal_setup"))
@@ -333,7 +402,9 @@ class HunterRuntime:
             "version": price_context.get("version"), "status": price_context["status"],
             "last_bar_end": end, "mode": "SHADOW", "notify_eligible": False}
         self._record({"record_type": "observation", "symbol": symbol, "bar_end": end,
-                      "detected_at": now.isoformat(), "decision": events[-1]["state"] if events else "NO_TRANSITION",
+                      "detected_at": now.isoformat(),
+                      "decision": events[-1]["state"] if events else (
+                          "RISK_BLOCKED" if 'risk_blocked' in locals() and risk_blocked else "NO_TRANSITION"),
                       "active_state": state.get("active", {}).get("phase"), "price": price,
                       "price_action_context": price_context,
                       "analysis_only": True, "source": SOURCE, "notify_eligible": False})
@@ -429,6 +500,7 @@ class HunterRuntime:
                                 events.extend(self._cancel(symbol, now, status, "detector_error"))
                                 break
                 heartbeat["symbols"][symbol] = status
+            heartbeat["risk"] = dict(self.state.get("risk", {}))
             heartbeat["timestamp"] = receipt_time().isoformat()
             heartbeat["price_action_context"] = dict(self.price_context_status)
             self._save()

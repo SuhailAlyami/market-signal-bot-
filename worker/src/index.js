@@ -217,15 +217,16 @@ export async function breakoutAlert(now, fetcher = fetch) {
   const t = ny(now);
   if (!isSession(t.iso)) return null;
   const B = BYDAY(await spySession(now, fetcher))[t.iso] || [];
-  // alert only for an entry on the bar that completed in the last 5 minutes: each signal is sent exactly once
-  const fresh = breakoutTrades(B).filter(x => { const end = x.entryT.getTime() + 5 * 6e4; return end > now.getTime() - 6 * 6e4 && end <= now.getTime() - 6e4; });
+  // Yahoo is delayed/unverified: fail closed unless the completed bar is <=120s old.
+  const fresh = breakoutTrades(B).filter(x => { const age = now.getTime() - (x.entryT.getTime() + 5 * 6e4); return age >= 0 && age <= 120e3; });
   if (!fresh.length) return null;
-  const x = fresh[0], spx = v => (v * 10).toFixed(0);
+  const x = fresh[0], spx = v => (v * 10).toFixed(0), ageSec = Math.max(0, Math.round((now - (x.entryT.getTime() + 3e5)) / 1000));
   return [`👀 للمراقبة فقط — ليس توصية دخول: كسر صندوق مع حجم ${x.d > 0 ? 'لأعلى 📈' : 'لأسفل 📉'}`,
-    `SPY: دخول ${x.e.toFixed(2)} | وقف ${x.stop.toFixed(2)} | هدف ${x.tgt.toFixed(2)} (1.5 × المخاطرة)`,
-    `≈ SPX: دخول ${spx(x.e)} | وقف ${spx(x.stop)} | هدف ${spx(x.tgt)}`,
+    `SPY: مستوى الكسر ${x.e.toFixed(2)} | إلغاء مرجعي ${x.stop.toFixed(2)} | هدف مرجعي ${x.tgt.toFixed(2)} (1.5 × المخاطرة)`,
+    `≈ SPX: مستوى الكسر ${spx(x.e)} | إلغاء مرجعي ${spx(x.stop)} | هدف مرجعي ${spx(x.tgt)}`,
     `الحجم ${x.volX.toFixed(1)}× المتوسط | شمعة ${riyadh(x.entryT)}–${riyadh(new Date(x.entryT.getTime() + 3e5))} الرياض | خروج بعد ساعة كحد أقصى`,
-    'بلا ميزة: عند الدخول بعد إغلاق الشمعة (كما يصلك التنبيه) كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط.'].join('\n');
+    `المصدر: Yahoo SPY 5m (delayed/unverified) | عمر الشمعة عند الرصد: ${ageSec} ثانية | تحقق من سعر الوسيط قبل أي قرار.`,
+    'بلا ميزة مثبتة: عند الدخول بعد إغلاق الشمعة كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط، وليس أمر دخول.'].join('\n');
 }
 export function breakoutRecord(B) {
   const days = BYDAY(B), all = [];
@@ -254,7 +255,7 @@ export async function morning(now, fetcher = fetch) {
   try {
     const b = await bars5m('ES=F', '5d', now, fetcher, true);
     const ref = nyInstant(pd, closeMins(pd) - 5), refB = b.filter(x => x.t <= ref).at(-1), last = b.at(-1);
-    if (refB && last && last.t > ref && now - last.t < 45 * 6e4) mv = { r: last.c / refB.c - 1, t: last.t };
+    if (refB && last && last.t > ref && now - (last.t.getTime() + 5 * 6e4) >= 0 && now - (last.t.getTime() + 5 * 6e4) <= 20 * 6e4) mv = { r: last.c / refB.c - 1, t: last.t };
   } catch (e) { console.log('ES failed', e.message); }
   const lines = [`📊 SPX اليوم — ${session}`];
   let anchor = pc;
@@ -314,12 +315,12 @@ export async function firstHour(now, fetcher = fetch) {
   const r1 = (h1 - l1) / m, tier = r1 < R1_CUTS[0] ? 0 : r1 < R1_CUTS[1] ? 1 : 2;
   return [
     `⏱️ SPX بعد الساعة الأولى — ${session}`,
-    `الساعة الأولى: أعلى ${fmt(h1)} | أدنى ${fmt(l1)} | الآن ${fmt(last)}`,
+    `الساعة الأولى: أعلى ${fmt(h1)} | أدنى ${fmt(l1)} | إغلاق 10:30 ${fmt(last)}`,
     `🔺 القمة: تتجاوز ${fmt(h1)} ← ${P_BREAK_UP}% | الحد المرجّح ${fmt(h1 + EXT_UP[0] * m)} (${COV_UP[0]}%) | الأقصى ${fmt(h1 + EXT_UP[1] * m)} (${COV_UP[1]}%)`,
     `🔻 القاع: يكسر ${fmt(l1)} ← ${P_BREAK_DN}% | الحد المرجّح ${fmt(l1 - EXT_DN[0] * m)} (${COV_DN[0]}%) | الأقصى ${fmt(l1 - EXT_DN[1] * m)} (${COV_DN[1]}%)`,
     `أحد طرفي الساعة الأولى يبقى قمة أو قاع اليوم في ${P_ONE_HOLDS}% من الأيام.`,
     `خطر حركة كبيرة بقية اليوم (≥ ${Math.round(BIG_K * m)} نقطة من الآن): ${['منخفض', 'عادي', 'مرتفع ⚡'][tier]} — ${BIG_RATES[tier]}% (الساعة الأولى ${r1.toFixed(2)} من الحركة المتوقعة)`,
-    '', `المصدر Yahoo (قد يتأخر). نسب 2025–2026 خارج عينة التدريب، ليست ضمانًا.`,
+    '', `المصدر Yahoo ^GSPC 5m (متأخر/غير موثّق) | عمر آخر شمعة عند الإرسال ${Math.max(0, Math.round((now - nyInstant(session, 630)) / 6e4))} دقيقة. نسب 2025–2026 خارج عينة التدريب، ليست ضمانًا ولا أمر دخول.`,
   ].join('\n');
 }
 

@@ -40,6 +40,7 @@ class Candidate:
     ask: float
     mid: float
     spread_pct: float
+    spread_points: float
     underlying: float
     observed_at: str
     source: str
@@ -56,8 +57,10 @@ def select_spx_0dte(
     now: datetime,
     underlying_live_verified: bool,
     max_age_seconds: float = 10,
-    max_spread_pct: float = 0.15,
+    max_spread_pct: float = 0.10,
+    max_spread_points: float = 0.75,
     max_moneyness_pct: float = 0.01,
+    max_moneyness_points: float = 25.0,
 ) -> Candidate | None:
     """Select nearest liquid ATM option; None means NOT READY, not 'no trade'.
 
@@ -69,8 +72,11 @@ def select_spx_0dte(
     if now.tzinfo is None or underlying_time.tzinfo is None:
         raise ValueError("timezone-aware clocks required")
     if (not isfinite(max_age_seconds) or max_age_seconds <= 0
-        or not isfinite(max_spread_pct) or not isfinite(max_moneyness_pct)
-        or not 0 < max_spread_pct < 1 or not 0 < max_moneyness_pct < 1):
+        or not isfinite(max_spread_pct) or not isfinite(max_spread_points)
+        or not isfinite(max_moneyness_pct)
+        or not 0 < max_spread_pct < 1 or max_spread_points <= 0
+        or not isfinite(max_moneyness_points) or max_moneyness_points <= 0
+        or not 0 < max_moneyness_pct < 1):
         raise ValueError("invalid selection thresholds")
     if not underlying_live_verified or not isfinite(underlying) or underlying <= 0:
         return None
@@ -93,11 +99,16 @@ def select_spx_0dte(
             continue
         if q.strike <= 0 or q.bid <= 0 or q.ask < q.bid:
             continue
-        if abs(q.strike / underlying - 1) > max_moneyness_pct:
+        if (abs(q.strike / underlying - 1) > max_moneyness_pct
+                or abs(q.strike - underlying) > max_moneyness_points):
             continue
         mid = (q.bid + q.ask) / 2
         spread = (q.ask - q.bid) / mid
-        if spread > max_spread_pct:
+        # Both relative and absolute spread matter: a cheap far-OTM quote can
+        # pass a point cap while losing most of its premium crossing the book,
+        # and an expensive ATM quote can pass a percentage cap while costing
+        # more than the underlying move the detector is trying to capture.
+        if spread > max_spread_pct or q.ask - q.bid > max_spread_points:
             continue
         accepted.append((abs(q.strike - underlying), spread, -q.bid, q))
     if not accepted:
@@ -111,6 +122,7 @@ def select_spx_0dte(
         symbol=q.symbol, expiry=q.expiry, right=q.right, strike=q.strike,
         bid=q.bid, ask=q.ask, mid=round((q.bid + q.ask) / 2, 4),
         spread_pct=round((q.ask - q.bid) / ((q.bid + q.ask) / 2), 4),
+        spread_points=round(q.ask - q.bid, 4),
         underlying=underlying, observed_at=q.quote_time.isoformat(), source=q.source,
         risk_context=context,
     )

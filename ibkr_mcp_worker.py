@@ -11,6 +11,7 @@ import threading
 import time
 
 from ibkr_mcp import SOURCE, report_health, save_report
+from poll_schedule import aligned_poll_delay, parse_poll_seconds, start_to_start_delay
 
 _THREAD = None
 
@@ -60,10 +61,9 @@ def start_worker():
         return None
     if _THREAD and _THREAD.is_alive():
         return _THREAD
-    try:
-        interval = max(60, int(os.getenv("IBKR_MCP_POLL_SECONDS", "60")))
-    except ValueError:
-        interval = 60
+    # One SPX cycle is many sequential MCP calls; keep 60s as the safe
+    # default/minimum until call budgets/backoff are measured in shadow.
+    interval = parse_poll_seconds("IBKR_MCP_POLL_SECONDS", default=60, minimum=60)
 
     def loop():
         waiter = threading.Event()
@@ -78,7 +78,7 @@ def start_worker():
             # Keep a start-to-start cadence. Waiting a full interval AFTER
             # collection silently added network duration to every cycle.
             # Overruns never overlap or trigger a burst of catch-up requests.
-            waiter.wait(poll_delay(interval, time.monotonic()-started))
+            waiter.wait(aligned_poll_delay(datetime.now(timezone.utc), interval, time.monotonic()-started))
 
     _THREAD = threading.Thread(target=loop, name="ibkr-mcp-reader", daemon=True)
     _THREAD.start()
@@ -86,4 +86,5 @@ def start_worker():
 
 
 def poll_delay(interval, elapsed):
-    return max(1., interval - max(0., elapsed))
+    """Backward-compatible start-to-start delay; overruns get a 5s gap."""
+    return start_to_start_delay(interval, elapsed)

@@ -203,7 +203,7 @@ def run(directory,es_fetch,stop,github_enabled=False,telegram_enabled=False):
                     if support is None or sign*support['trend_5']<=0 or sign*support['trend_15']<0:
                         runtime.reject_plan(event,'es_confirmation_lost')
                         journal({'status':'signal_blocked','reason':'es_confirmation_lost'});continue
-                    plan,reason=complete_plan(event,derived,tick_size=0.01)
+                    plan,reason=complete_plan(event,derived,tick_size=0.01,now=now)
                     option=option_candidate(client,frame,event['direction']) if plan else None
                     if not plan or option is None:
                         runtime.reject_plan(event,reason or 'no_fresh_spx_option')
