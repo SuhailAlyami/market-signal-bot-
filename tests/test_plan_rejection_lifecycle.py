@@ -29,7 +29,10 @@ class RejectionLifecycleTests(unittest.TestCase):
                 future=bars.copy();future.index+=pd.Timedelta(minutes=3)
                 self.assertEqual(restored._process_bar('ES=F',future,0,(future.index[0]+pd.Timedelta(minutes=1)).to_pydatetime()),[])
                 future=bars.copy();future.index+=pd.Timedelta(minutes=8)
-                new=restored._process_bar('ES=F',future,0,(future.index[0]+pd.Timedelta(minutes=1)).to_pydatetime())
+                # Restart hysteresis: first healthy bar only re-proves feed
+                # continuity; the next healthy bar may form a new setup.
+                self.assertEqual(restored._process_bar('ES=F',future,0,(future.index[0]+pd.Timedelta(minutes=1)).to_pydatetime()),[])
+                new=restored._process_bar('ES=F',future,1,(future.index[1]+pd.Timedelta(minutes=1)).to_pydatetime())
             self.assertEqual(new[0]['state'],'SETUP')
             self.assertIn('cooldown_until',restored.state['symbols']['ES=F'])
             self.assertEqual(restored.state['symbols']['ES=F']['plan_rejection_count'],1)

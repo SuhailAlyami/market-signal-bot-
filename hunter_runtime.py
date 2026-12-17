@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from strategy_rules import CONFIRM_BARS,BUFFER_ATR,EXPIRY_MINUTES,COOLDOWN_MINUTES
+from operational_gate import EXIT_STATES, load_readiness_evidence
 
 UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
@@ -135,6 +136,9 @@ class HunterRuntime:
         self.detector = detector or experimental_candidate
         self.market_active = market_active
         self.price_context_status = {}
+        self._record_buffer = None
+        self._current_feed_metadata = {}
+        self._state_existed = self.state_path.exists()
         self.state = {"version": 1, "symbols": {}, "pending": [], "notifications": {}, "risk": {}}
         self.persistence_error = None
         try:
@@ -155,6 +159,12 @@ class HunterRuntime:
                     for key in ("last_bar_end", "cooldown_until"):
                         if item.get(key):
                             utc(datetime.fromisoformat(item[key]))
+                    recovery = item.get("recovery_remaining", 0)
+                    if not isinstance(recovery, int) or isinstance(recovery, bool) or not 0 <= recovery <= 10:
+                        raise ValueError("invalid recovery state")
+                    # A restart must re-prove feed continuity before a new
+                    # setup; lifecycle exit/invalidation remains available.
+                    item["recovery_remaining"] = max(recovery, 2)
                     active = item.get("active")
                     if active:
                         if not isinstance(active, dict) or active.get("phase") not in ("SETUP", "TRIGGER"):
@@ -180,7 +190,7 @@ class HunterRuntime:
 
     def _save(self):
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
+        temporary = self.state_path.with_suffix(self.state_path.suffix + f".tmp-{os.getpid()}")
         with temporary.open("w", encoding="utf-8") as handle:
             json.dump(self.state, handle, allow_nan=False, ensure_ascii=False)
             handle.flush()
@@ -188,20 +198,77 @@ class HunterRuntime:
         os.replace(temporary, self.state_path)
 
     def _record(self, entry):
+        if self._record_buffer is not None:
+            self._record_buffer.append(entry)
+            return
+        self._flush_records([entry])
+
+    def _flush_records(self, entries):
+        if not entries:
+            return
         self.journal_path.parent.mkdir(parents=True, exist_ok=True)
         with self.journal_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, allow_nan=False, ensure_ascii=False) + "\n")
+            for entry in entries:
+                handle.write(json.dumps(entry, allow_nan=False, ensure_ascii=False) + "\n")
             handle.flush()
+            os.fsync(handle.fileno())
+
+    @staticmethod
+    def _scenario_id(symbol, scenario):
+        if scenario.get("scenario_id"):
+            return scenario["scenario_id"]
+        key = f"{symbol}:{scenario['started_at']}:{scenario['direction']}:{scenario['level']}:{scenario['invalidation']}"
+        return hashlib.sha256(key.encode()).hexdigest()[:24]
+
+    @staticmethod
+    def _feature_snapshot(scenario):
+        raw = scenario.get("features") if isinstance(scenario.get("features"), dict) else {}
+        snapshot = {}
+        for key, value in raw.items():
+            if isinstance(value, bool) or value is None or isinstance(value, str):
+                snapshot[str(key)] = value
+            elif isinstance(value, (int, float)) and math.isfinite(float(value)):
+                snapshot[str(key)] = float(value)
+        for key in ("atr", "rvol", "level", "invalidation", "price"):
+            value = scenario.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
+                snapshot.setdefault(key, float(value))
+        return snapshot
 
     def _event(self, symbol, phase, scenario, now, bar_end, price, reason):
         key = f"{symbol}:{phase}:{bar_end}:{scenario['started_at']}"
-        event = {"schema_version": 1, "record_type": "event", "event_id": hashlib.sha256(key.encode()).hexdigest()[:24],
+        scenario_id = self._scenario_id(symbol, scenario)
+        scenario["scenario_id"] = scenario_id
+        event_id = hashlib.sha256(key.encode()).hexdigest()[:24]
+        parent_event_id = None
+        if phase == "TRIGGER":
+            parent_event_id = scenario.get("setup_event_id")
+            scenario["trigger_event_id"] = event_id
+        elif phase in EXIT_STATES:
+            parent_event_id = scenario.get("trigger_event_id") or scenario.get("setup_event_id")
+        elif phase == "SETUP":
+            scenario["setup_event_id"] = event_id
+        feed = dict(self._current_feed_metadata or {})
+        features = self._feature_snapshot(scenario)
+        event = {"schema_version": 2, "record_type": "event", "event_id": event_id,
+                 "scenario_id": scenario_id, "parent_event_id": parent_event_id,
+                 "feature_snapshot": features,
+                 "score_snapshot": {"score": scenario.get("score"), "status": "uncalibrated",
+                                    "features": features},
                  "symbol": symbol, "state": phase, "state_ar": ARABIC_STATES[phase],
                  "direction": "UP" if scenario["direction"] > 0 else "DOWN",
                  "bar_end": bar_end, "detected_at": now.isoformat(), "price": price,
                  "level": scenario["level"], "invalidation": scenario["invalidation"],
-                 "rvol": scenario.get("rvol"), "reason": reason, "source": SOURCE,
-                 "analysis_only": True, "live_feed_verified": False, "readiness": "NOT_READY",
+                 "rvol": scenario.get("rvol"), "reason": reason,
+                 "source": feed.get("source", SOURCE),
+                 "feed_metadata": {k: feed.get(k) for k in (
+                     "source", "market_data_type", "live_feed_verified", "observed_at",
+                     "last_trade_time", "last_price", "contract_id", "quote_metadata")
+                     if k in feed},
+                 "analysis_only": True,
+                 "live_feed_verified": bool(feed.get("live_feed_verified")),
+                 "readiness": "NOT_READY", "mode": "SHADOW",
+                 "executable_alert_allowed": False,
                  "detector": "experimental.pre_level", "confidence_probability": None,
                  "confidence_status": "uncalibrated", "notify_eligible": False}
         if bar_end:
@@ -215,7 +282,7 @@ class HunterRuntime:
                                           "detected_at": now.isoformat(),
                                           "outcome_start": pd.Timestamp(now).ceil("min").isoformat(),
                                           "direction": scenario["direction"], "horizon_minutes": 5,
-                                          "phase": phase})
+                                          "phase": phase, "scenario_id": scenario_id})
         return event
 
     def _resolve_outcomes(self, symbol, data, now):
@@ -307,6 +374,8 @@ class HunterRuntime:
         if not active:
             return []
         state["cooldown_until"] = (now + timedelta(minutes=COOLDOWN_MINUTES)).isoformat()
+        if reason != "market_closed_or_calendar_unavailable":
+            state["recovery_remaining"] = max(int(state.get("recovery_remaining", 0)), 2)
         # Missing prices never create synthetic fills, terminal returns or P&L.
         return [self._event(symbol, "EXIT" if active["phase"] == "TRIGGER" else "INVALIDATION",
                             active, now, status.get("last_completed_bar") or state.get("last_bar_end"),
@@ -334,22 +403,42 @@ class HunterRuntime:
         state['cooldown_until'] = (cooldown_start + timedelta(minutes=COOLDOWN_MINUTES)).isoformat()
         state['plan_rejection_count'] = int(state.get('plan_rejection_count', 0)) + 1
         try:
+            self._save()
             self._record({'record_type':'plan_rejection','event_id':event['event_id'],
+                'scenario_id':event.get('scenario_id'),
                 'symbol':event['symbol'],'bar_end':event['bar_end'],'reason':reason,
                 'next_state':'READY','analysis_only':True,'execution_assumed':False})
-            self._save()
         except (OSError,ValueError,TypeError):
             self.persistence_error = 'persistence_failed'
             return False
         return True
 
-    def _process_bar(self, symbol, data, index, now):
+    def _process_bar(self, symbol, data, index, now, feed_metadata=None):
         state = self.state["symbols"].setdefault(symbol, {})
         row = data.iloc[index]
         end = (data.index[index].to_pydatetime() + BAR).isoformat()
         if state.get("last_bar_end") and end <= state["last_bar_end"]:
             return []
         price, events = float(row.Close), []
+        feed = dict(feed_metadata or {})
+        self._current_feed_metadata = feed
+        # First-received archive: only bars actually processed by this
+        # runtime, with receipt time and the exact first OHLCV version.
+        # Later provider revisions are not silently substituted here.
+        self._record({"record_type": "first_received_bar", "symbol": symbol,
+                      "bar_start": data.index[index].to_pydatetime().isoformat(),
+                      "bar_end": end, "received_at": now.isoformat(),
+                      "open": float(row.Open), "high": float(row.High),
+                      "low": float(row.Low), "close": price,
+                      "volume": float(row.Volume) if "Volume" in data else None,
+                      "source": feed.get("source", SOURCE),
+                      "live_feed_verified": bool(feed.get("live_feed_verified")),
+                      "market_data_type": feed.get("market_data_type"),
+                      "contract_id": feed.get("contract_id"),
+                      "quote_metadata": feed.get("quote_metadata"),
+                      "revision_policy": "first_received_only",
+                      "notify_eligible": False})
+        recovery_remaining = int(state.get("recovery_remaining", 0))
         active = state.get("active")
         if active:
             elapsed = datetime.fromisoformat(end) - datetime.fromisoformat(active["started_at"])
@@ -386,11 +475,13 @@ class HunterRuntime:
                 for key in ("level", "invalidation", "atr", "rvol")) and candidate["atr"] > 0 and (
                 candidate["invalidation"] < candidate["level"] if candidate["direction"] > 0
                 else candidate["invalidation"] > candidate["level"])
-            if valid_candidate and cooled and not risk_blocked:
+            if valid_candidate and cooled and not risk_blocked and recovery_remaining == 0:
                 active = {**candidate, "phase": "SETUP", "started_at": end, "confirmation_bars": 0}
                 state["active"] = active
                 events.append(self._event(symbol, "SETUP", active, now, end, price, "experimental_causal_setup"))
         state["last_bar_end"] = end
+        if recovery_remaining:
+            state["recovery_remaining"] = recovery_remaining - 1
         # Research annotation cannot create/suppress lifecycle events or delivery.
         try:
             from price_action_context import observe
@@ -404,7 +495,10 @@ class HunterRuntime:
         self._record({"record_type": "observation", "symbol": symbol, "bar_end": end,
                       "detected_at": now.isoformat(),
                       "decision": events[-1]["state"] if events else (
+                          "RECOVERY_HYSTERESIS" if recovery_remaining else
                           "RISK_BLOCKED" if 'risk_blocked' in locals() and risk_blocked else "NO_TRANSITION"),
+                      "recovery_remaining_before_bar": recovery_remaining,
+                      "scenario_id": (events[-1].get("scenario_id") if events else state.get("active", {}).get("scenario_id")),
                       "active_state": state.get("active", {}).get("phase"), "price": price,
                       "price_action_context": price_context,
                       "analysis_only": True, "source": SOURCE, "notify_eligible": False})
@@ -425,9 +519,12 @@ class HunterRuntime:
                      "state_backend": "local_atomic_json", "persistence_guaranteed": False,
                      "persistence_note": "survives same-filesystem restart; ephemeral Render replacement may erase state"}
         events = []
+        heartbeat["readiness_gate"] = load_readiness_evidence(now=now)
+        heartbeat["mode"] = heartbeat["readiness_gate"]["mode"]
         if self.persistence_error:
             heartbeat["status"] = self.persistence_error
             return {"events": events, "heartbeat": heartbeat}
+        self._record_buffer = []
         try:
             active = (self.market_active or futures_active)(now)
         except Exception as exc:
@@ -437,7 +534,9 @@ class HunterRuntime:
         try:
             for symbol in self.symbols:
                 now = receipt_time()
-                previous = self.state["symbols"].get(symbol, {})
+                previous = self.state["symbols"].setdefault(symbol, {})
+                if self._state_existed and "recovery_remaining" not in previous:
+                    previous["recovery_remaining"] = 2
                 if not active:
                     status = {"status": "closed" if heartbeat["status"] == "ok" else "calendar_unavailable",
                               "last_completed_bar": previous.get("last_bar_end")}
@@ -465,7 +564,11 @@ class HunterRuntime:
                         status = {"status": "provider_error", "error_type": type(exc).__name__,
                                   "last_completed_bar": previous.get("last_bar_end"),
                                   "data_status": getattr(exc, "reason", "provider_error")}
+                    self._current_feed_metadata = status.get("feed_metadata") or {}
                     if data is None:
+                        if status["status"] != "closed":
+                            previous["recovery_remaining"] = max(int(previous.get("recovery_remaining", 0)), 2)
+                        status["recovery_remaining"] = previous.get("recovery_remaining", 0)
                         status["last_completed_bar"] = status.get("last_completed_bar") or previous.get("last_bar_end")
                         events.extend(self._cancel(symbol, now, status, status["status"]))
                         if status["status"] != "closed":
@@ -485,6 +588,7 @@ class HunterRuntime:
                             # Never join nonconsecutive closes into confirmation or
                             # silently miss an intervening invalidation after sleep.
                             events.extend(self._cancel(symbol, now, status, "missed_polling_bars"))
+                            previous["recovery_remaining"] = max(int(previous.get("recovery_remaining", 0)), 2)
                             status["recovery_status"] = "missed_polling_bars"
                             heartbeat["status"] = "degraded"
                             self._record({"record_type": "observation", "symbol": symbol,
@@ -493,19 +597,25 @@ class HunterRuntime:
                                           "analysis_only": True, "notify_eligible": False})
                         for index in indexes:
                             try:
-                                events.extend(self._process_bar(symbol, data, index, now))
+                                events.extend(self._process_bar(symbol, data, index, now, status.get("feed_metadata")))
                             except Exception as exc:
                                 status.update(status="detector_error", error_type=type(exc).__name__)
                                 heartbeat["status"] = "degraded"
                                 events.extend(self._cancel(symbol, now, status, "detector_error"))
+                                previous["recovery_remaining"] = max(int(previous.get("recovery_remaining", 0)), 2)
                                 break
                 heartbeat["symbols"][symbol] = status
             heartbeat["risk"] = dict(self.state.get("risk", {}))
             heartbeat["timestamp"] = receipt_time().isoformat()
             heartbeat["price_action_context"] = dict(self.price_context_status)
+            # State first, journal second, delivery last: a crash can lose a
+            # shadow record but cannot resurrect and duplicate an event.
             self._save()
-            self._record(heartbeat)
+            records, self._record_buffer = self._record_buffer, None
+            self._flush_records([*records, heartbeat])
         except (OSError, ValueError, TypeError) as exc:
+            self._record_buffer = None
+            events = []
             self.persistence_error = "persistence_failed"
             heartbeat.update(status="persistence_failed", error_type=type(exc).__name__)
             # A nonpersistent decision is never eligible for an outbound alert.
@@ -523,9 +633,10 @@ class NotificationGate:
         self.max_daily = max(0, int(max_daily))
         self.cooldown_seconds = max(0, int(cooldown_seconds))
 
-    def reserve(self, event, now):
+    def reserve(self, event, now, channel="default"):
         now = utc(now)
-        if self.runtime.persistence_error or not event.get("notify_eligible", False):
+        eligible = event.get("notify_eligible", False) or event.get("exit_notify_eligible", False)
+        if self.runtime.persistence_error or not eligible:
             return False
         state = self.runtime.state["notifications"]
         today = now.astimezone(NY).date().isoformat()
@@ -534,14 +645,19 @@ class NotificationGate:
         seen = state.setdefault("seen", [])
         group = f"{event['symbol']}:{event['direction']}"
         last = state.setdefault("last", {}).get(group)
-        if event["event_id"] in seen or state.get("count", 0) >= self.max_daily:
+        identity_key = event.get("scenario_id") if event.get("state") in EXIT_STATES else event.get("event_id")
+        identity = f"{channel}:{event.get('state')}:{identity_key}"
+        if identity in seen or event["event_id"] in seen:
             return False
-        if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cooldown_seconds:
-            return False
-        seen.append(event["event_id"])
-        state["seen"] = seen[-2000:]
-        state["last"][group] = now.isoformat()
-        state["count"] = state.get("count", 0) + 1
+        if event.get("state") not in EXIT_STATES:
+            if state.get("count", 0) >= self.max_daily:
+                return False
+            if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cooldown_seconds:
+                return False
+            state["last"][group] = now.isoformat()
+            state["count"] = state.get("count", 0) + 1
+        seen.append(identity)
+        state["seen"] = seen[-5000:]
         try:
             self.runtime._save()
         except OSError:
@@ -555,7 +671,7 @@ def format_research_event(event):
     price = "غير متاح" if event["price"] is None else f"{event['price']:.2f}"
     return (f"سهيل هنتر | {event['state_ar']} بحثي | {event['symbol']} | {event['direction']}\n"
             f"الأصل: {price} | المستوى: {event['level']:.2f} | الإلغاء: {event['invalidation']:.2f}\n"
-            f"شمعة مكتملة: {event['bar_end']} | الرصد: {event['detected_at']}\n"
+            f"شمعة مكتملة: {event['bar_end']} | الرصد: {event['detected_at']} | السيناريو: {event.get('scenario_id')}\n"
             f"المصدر: {event['source']} | الثقة: غير معايرة\n"
             "NOT READY — مراقبة الأصل فقط؛ لا أسعار عقود SPX ولا أوامر تداول.")
 

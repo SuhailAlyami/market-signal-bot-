@@ -95,6 +95,11 @@ def inspect_snapshot(raw, now, max_age_seconds=10):
             "bid": bid if valid_book else None, "ask": ask if valid_book else None,
             "quote_at": quote_time.isoformat() if quote_time else None,
             "quote_age_seconds": quote_age, "quote_live_verified": quote_verified,
+            "received_at": now.isoformat(),
+            "quote_time_kind": "provider_bid_ask",
+            # MCP payload keys for sizes are not verified in this repo; do
+            # not guess field names.  Absence is explicit, never synthesized.
+            "bid_size": None, "ask_size": None, "size_status": "not_provided",
             "quote_reason": ("verified" if quote_verified else
                              "invalid_bid_ask" if not valid_book else
                              "feed_not_realtime" if state != "REALTIME" else
@@ -168,7 +173,8 @@ async def collect_spx(call, *, now=None, clock=None, max_age_seconds=10, strikes
                 raw = await read("get_price_snapshot", {"contract_id": row[prefix + "_contract_id"],
                                  "exchange": exchange, "market_data_names": ["last", "bid_ask", "top_status"]})
                 quote = inspect_snapshot(raw, receipt(), max_age_seconds)
-                entry = {"symbol": "SPX", "trading_class": "SPXW", "expiry": expiry_iso,
+                entry = {"symbol": "SPX", "contract_id": row[prefix + "_contract_id"],
+                         "trading_class": "SPXW", "expiry": expiry_iso,
                          "strike": float(row["strike"]), "side": side, "exchange": exchange,
                          "description": row[prefix + "_description"], **quote}
                 report["contracts"].append(entry)
@@ -176,7 +182,12 @@ async def collect_spx(call, *, now=None, clock=None, max_age_seconds=10, strikes
                     quotes[side].append(OptionQuote(
                         symbol="SPX", expiry=expiry_iso, right=right, strike=entry["strike"],
                         bid=quote["bid"], ask=quote["ask"], source=SOURCE, live_verified=True,
-                        quote_time=datetime.fromisoformat(quote["quote_at"])))
+                        quote_time=datetime.fromisoformat(quote["quote_at"]),
+                        contract_id=row[prefix + "_contract_id"], trading_class="SPXW",
+                        exchange=exchange, size_status="not_provided",
+                        quote_time_kind="provider_bid_ask",
+                        received_at=datetime.fromisoformat(quote["received_at"]),
+                        feed_status=quote["feed_status"]))
         # Observe actual option-premium acceleration independently of the
         # executable-quote gate. Only the nearest strike is queried for history
         # to bound API usage. These hypotheses cannot send notifications.

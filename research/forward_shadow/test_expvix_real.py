@@ -13,7 +13,9 @@ def signal(minutes=0, direction=1):
 
 def quote(at, bid=2.0, ask=2.2, **kw):
     q = dict(symbol='SPXW', expiry='2026-12-18', right='C', strike=7000,
-             bid=bid, ask=ask, quote_time=at.isoformat(), live_verified=True)
+             bid=bid, ask=ask, quote_time=at.isoformat(), live_verified=True,
+             contract_id=123, source='IBKR Gateway TWS API', market_data_type=1,
+             bid_size=5, ask_size=7, size_status='provided')
     q.update(kw)
     return q
 
@@ -35,7 +37,7 @@ class ExpvixRealTests(unittest.TestCase):
                       quote(T0, bid=2.3, ask=2.2),
                       quote(T0, bid=2.0, ask=3.0),
                       quote(T0, live_verified=False),
-                      quote(T0, strike=7002)):
+                      quote(T0, strike=7002), quote(T0, contract_id=None), quote(T0, size_status='not_provided')):
             with self.subTest(entry=entry):
                 result = X.score_trade(signal(), entry, quote(T0+timedelta(minutes=30)))
                 self.assertEqual(result['status'], 'censored')

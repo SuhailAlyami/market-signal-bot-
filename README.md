@@ -110,3 +110,50 @@ python acquire_hunter_data.py --output /tmp/new-hunter-probes --probe
 Yahoo/CME futures data is delayed; measured latest-bar age is not provider
 publication latency. The runtime rejects the roughly ten-minute-old observations
 rather than relabeling them live. Read the report before interpreting any metric.
+
+## Operational readiness gate (shadow by default)
+
+`operational_gate.py` is the single fail-closed readiness decision for
+executable entry alerts. Missing, malformed, future, or stale evidence means
+`NOT_READY` + `SHADOW`; orders remain disabled in every mode. Evidence is read
+only from `HUNTER_READINESS_EVIDENCE` (a JSON file path) and must prove, with
+fresh timestamps: persistent host, durable state, verified live underlying,
+verified live option book, verified quote timestamps, forward net evidence
+after costs (at least 30 samples, 10 sessions, positive session-cluster CI
+lower bound), delivery dedupe, and exit delivery. A boolean or gross-profit
+claim cannot certify forward evidence.
+
+Signal delivery paths that can emit entries reserve through the shared
+same-filesystem `DailyNotificationGate` before network I/O
+(`HUNTER_NOTIFICATION_STATE`, `HUNTER_DAILY_NOTIFICATION_CAP`,
+`HUNTER_NOTIFICATION_COOLDOWN_SECONDS`). Reservations are at-most-once: an
+uncertain send is never automatically repeated. `EXIT`/`INVALIDATION`
+bypasses the entry cap/cooldown but is deduplicated per channel and is sent
+only when the matching scenario `TRIGGER` was delivered on that channel.
+This ledger is shared only on one retained filesystem; GitHub Actions,
+Render replacements, and Cloudflare isolates do not share it without
+owner-provisioned durable storage.
+
+The canonical journal now records `scenario_id`, `parent_event_id`,
+feature/score snapshots (`score` remains uncalibrated), feed metadata, and
+`first_received_bar` records for bars actually processed. After stale data,
+missed bars, detector errors, or restart, two healthy completed bars are
+required before a new setup; exit/invalidation remains available.
+
+Quote metadata is preserved where the feed actually provides it:
+`contract_id`, trading class/exchange, bid/ask sizes with explicit
+`size_status`, bid/ask receipt times, quote age, source/feed status, and
+timestamp kind. MCP size field names are not verified in this repository, so
+MCP reports `size_status=not_provided` rather than guessing. Executable SPX
+delivery requires provided bid/ask sizes.
+
+Read-only shadow health:
+
+```sh
+python operational_health.py --output shadow-health.json
+python operational_health.py --require-ready  # exits 2 while NOT_READY
+```
+
+`.github/workflows/shadow_health.yml` runs that report on weekdays with
+read-only permissions, no secrets, no broker connection, and no signal
+delivery. It does not make the system READY.

@@ -61,6 +61,15 @@ def _quote_ok(quote, *, right, expiry, at):
         and quote.get("expiry") == expiry
         and quote.get("right") == right
         and quote.get("live_verified") is True
+        and isinstance(quote.get("contract_id"), int)
+        and not isinstance(quote.get("contract_id"), bool)
+        and quote["contract_id"] > 0
+        and bool(str(quote.get("source", "")).strip())
+        and (quote.get("market_data_type") == 1 or quote.get("feed_status") == "REALTIME")
+        and quote.get("size_status") == "provided"
+        and all(isinstance(quote.get(k), (int, float)) and not isinstance(quote.get(k), bool)
+                and math.isfinite(float(quote[k])) and float(quote[k]) >= 0
+                for k in ("bid_size", "ask_size"))
         and all(math.isfinite(x) for x in (bid, ask, strike))
         and strike > 0 and strike % 5 == 0
         and 0 < bid <= ask
@@ -88,10 +97,16 @@ def score_trade(signal, entry_quote, exit_quote, *, fees_points=0.0):
     exit_at = detected + timedelta(minutes=30)
     if not _quote_ok(exit_quote, right=right, expiry=day, at=exit_at):
         return {**base, "status": "censored", "reason": "invalid_or_stale_exit_quote"}
-    if float(entry_quote["strike"]) != float(exit_quote["strike"]):
+    if (float(entry_quote["strike"]) != float(exit_quote["strike"])
+            or entry_quote.get("contract_id") != exit_quote.get("contract_id")
+            or entry_quote.get("source") != exit_quote.get("source")):
         return {**base, "status": "censored", "reason": "contract_mismatch"}
     net = float(exit_quote["bid"]) - float(entry_quote["ask"]) - fees_points
     return {**base, "status": "scored", "strike": float(entry_quote["strike"]),
+            "contract_id": entry_quote["contract_id"], "source": entry_quote["source"],
+            "entry_quote_time": entry_quote["quote_time"], "exit_quote_time": exit_quote["quote_time"],
+            "entry_bid_size": entry_quote["bid_size"], "entry_ask_size": entry_quote["ask_size"],
+            "exit_bid_size": exit_quote["bid_size"], "exit_ask_size": exit_quote["ask_size"],
             "entry_ask": float(entry_quote["ask"]), "exit_bid": float(exit_quote["bid"]),
             "fees_points": fees_points, "net_points": net,
             "stressed_net_points": net - COST_STRESS_POINTS}

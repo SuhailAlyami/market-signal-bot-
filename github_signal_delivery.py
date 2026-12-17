@@ -9,6 +9,7 @@ import re
 import subprocess
 import urllib.request
 from zoneinfo import ZoneInfo
+from operational_gate import DailyNotificationGate, ScenarioDeliveryLedger, load_readiness_evidence
 
 
 def recommendation(event, heartbeat, now):
@@ -18,6 +19,9 @@ def recommendation(event, heartbeat, now):
         if parsed.tzinfo is None: raise ValueError('naive timestamp')
         return (now-parsed).total_seconds()
     try:
+        gate = heartbeat.get('readiness_gate') or load_readiness_evidence(now=now)
+        if not gate.get('executable_alerts_allowed'):
+            return None, 'readiness_not_proven_shadow_only'
         if heartbeat.get('status') != 'ok': return None, 'unhealthy_feed'
         if event.get('signal_status') != 'COMPLETE' or event.get('notify_eligible') is not True:
             return None, 'conditions_not_complete'
@@ -54,11 +58,17 @@ def recommendation(event, heartbeat, now):
                 or option['right']!=('C' if direction=='UP' else 'P') or int(option['contract_id'])<=0
                 or option['expiry']!=now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
                 or not 0<=age(option['quote_time'])<=10 or not 0<bid<=ask
+                or option.get('size_status')!='provided'
+                or not isinstance(option.get('bid_size'),(int,float)) or isinstance(option.get('bid_size'),bool)
+                or not isinstance(option.get('ask_size'),(int,float)) or isinstance(option.get('ask_size'),bool)
+                or float(option['bid_size'])<0 or float(option['ask_size'])<0
+                or not str(option.get('source','')).strip()
+                or option.get('quote_timestamp_kind') not in ('provider_bid_ask','local_receipt_not_exchange_timestamp')
                 or not all(math.isfinite(x) for x in (bid,ask,float(option['strike'])))
                 or abs(float(option['strike'])/current-1)>.01 or ask-bid>.75 or (ask-bid)/((ask+bid)/2)>.10):
                 return None,'spx_option_unverified_or_stale'
             contract_text=(f"العقد المرصود: SPX {option['expiry']} {option['right']} {option['strike']}\n"
-                f"Bid: {bid} | Ask: {ask} | ConId: {option['contract_id']}\n"
+                f"Bid: {bid} ({option['bid_size']}) | Ask: {ask} ({option['ask_size']}) | ConId: {option['contract_id']}\n"
                 f"وقت استلام عرض العقد: {option['quote_time']} | المصدر: {option['source']}\n"
                 'مستويات الدخول والوقف والأهداف أعلاه تخص مؤشر SPX؛ ليست أسعار خروج لعقد الخيار.\n')
         identity='|'.join((symbol,direction,event['bar_end'],event.get('rule_version','v1')))
@@ -76,19 +86,67 @@ def recommendation(event, heartbeat, now):
         return None, 'incomplete_conditions'
 
 
-def deliver(events, heartbeat, directory, now=None):
+def exit_message(event, heartbeat, now):
+    """Scenario-linked exit; readiness/cap never suppress a delivered trigger's exit."""
+    try:
+        if event.get('state') not in ('EXIT','INVALIDATION'):
+            return None, 'not_exit_event'
+        if not event.get('scenario_id') or not event.get('event_id'):
+            return None, 'exit_scenario_unlinked'
+        detected = datetime.fromisoformat(event['detected_at'])
+        if detected.tzinfo is None or not -5 <= (now-detected).total_seconds() <= 300:
+            return None, 'stale_or_future_exit'
+        symbol = 'SPX' if event.get('symbol') == 'SPX' else 'ES'
+        identity = f"exit|{event['scenario_id']}|{event['state']}"
+        key = hashlib.sha256(identity.encode()).hexdigest()[:24]
+        price = event.get('price')
+        price_text = 'غير متاح (لا سعر مختلق)' if price is None else str(price)
+        body = (f"خروج/إلغاء مرتبط بالسيناريو {event['scenario_id']}\n"
+                f"الأصل: {symbol} | الاتجاه: {event.get('direction')}\n"
+                f"الحالة: {event['state']} | السبب: {event.get('reason')}\n"
+                f"السعر المرجعي: {price_text} | مستوى الإلغاء: {event.get('invalidation')}\n"
+                f"وقت الرصد UTC: {event['detected_at']}\n"
+                "تنبيه خروج فقط؛ لا تنفيذ صفقات تلقائي.\n"
+                f"<!-- suhail-exit:{key} -->")
+        return {'key': key, 'title': f"[Suhail {symbol} EXIT {key}] {event['state']}",
+                'body': body, 'scenario_id': event['scenario_id'], 'state': event['state']}, None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None, 'incomplete_exit_event'
+
+
+def deliver(events, heartbeat, directory, now=None, gate=None, ledger=None):
     fixed_clock=now is not None
     now = now or datetime.now(timezone.utc)
-    directory = Path(directory)/'github-delivery'; directory.mkdir(parents=True,exist_ok=True)
+    base_directory = Path(directory)
+    directory = base_directory/'github-delivery'; directory.mkdir(parents=True,exist_ok=True)
+    gate = gate or DailyNotificationGate.from_env(base_directory)
+    ledger = ledger or ScenarioDeliveryLedger.from_directory(base_directory)
     results = []
     for event in events:
-        message, reason = recommendation(event, heartbeat, now)
+        is_exit = event.get('state') in ('EXIT','INVALIDATION')
+        if is_exit and not ledger.has(event.get('scenario_id'), channel='github'):
+            results.append({'event_id':event.get('event_id'),'status':'blocked','reason':'trigger_not_delivered_on_channel'})
+            continue
+        message, reason = (exit_message(event, heartbeat, now) if is_exit
+                           else recommendation(event, heartbeat, now))
         if not message:
             results.append({'event_id':event.get('event_id'),'status':'blocked','reason':reason})
             continue
         receipt = directory/(message['key']+'.json')
         if receipt.exists():
+            try:
+                prior = json.loads(receipt.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                prior = {}
+            if prior.get('status') == 'github_accepted':
+                ledger.mark(event.get('scenario_id'), channel='github',
+                            kind=event.get('state') if is_exit else 'TRIGGER')
             results.append({'status':'deduplicated','key':message['key']}); continue
+        allowed, gate_reason = gate.reserve_event(
+            {**event, 'key': message['key']}, channel='github', now=now)
+        if not allowed:
+            results.append({'event_id':event.get('event_id'),'status':'blocked','reason':gate_reason})
+            continue
         token = os.getenv('GITHUB_TOKEN','')
         repo = os.getenv('HUNTER_GITHUB_REPOSITORY','SuhailAlyami/market-signal-bot-')
         try:
@@ -107,7 +165,7 @@ def deliver(events, heartbeat, directory, now=None):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo):
             raise ValueError('Invalid repository')
         # Authentication can take time: recheck immediately before reserving/sending.
-        if not fixed_clock:
+        if not fixed_clock and not is_exit:
             message,reason=recommendation(event,heartbeat,datetime.now(timezone.utc))
             if message is None:
                 results.append({'status':'blocked','reason':reason});continue
@@ -129,7 +187,7 @@ def deliver(events, heartbeat, directory, now=None):
                     status={'status':'github_accepted','issue_number':int(url.rsplit('/',1)[-1]),'url':url}
                 finally:
                     body_path.unlink(missing_ok=True)
-                receipt.write_text(json.dumps(status),encoding='utf-8');results.append(status)
+                temporary=receipt.with_suffix('.tmp');temporary.write_text(json.dumps(status),encoding='utf-8');temporary.replace(receipt);ledger.mark(event.get('scenario_id'),channel='github',kind=event.get('state') if is_exit else 'TRIGGER') if status.get('status')=='github_accepted' else None;results.append(status)
                 continue
             request = urllib.request.Request(f'https://api.github.com/repos/{repo}/issues',
                 data=json.dumps({k:message[k] for k in ('title','body')}).encode(),
@@ -140,5 +198,5 @@ def deliver(events, heartbeat, directory, now=None):
             status={'status':'github_accepted','issue_number':result['number'],'url':result['html_url']}
         except Exception as exc:
             status={'status':'uncertain_no_automatic_resend','error_type':type(exc).__name__}
-        receipt.write_text(json.dumps(status),encoding='utf-8'); results.append(status)
+        temporary=receipt.with_suffix('.tmp');temporary.write_text(json.dumps(status),encoding='utf-8');temporary.replace(receipt);ledger.mark(event.get('scenario_id'),channel='github',kind=event.get('state') if is_exit else 'TRIGGER') if status.get('status')=='github_accepted' else None;results.append(status)
     return results

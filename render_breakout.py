@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import expvix_live
+from operational_gate import DailyNotificationGate, _file_lock
 
 LOG = logging.getLogger('render_breakout')
 NY, RIYADH = ZoneInfo('America/New_York'), ZoneInfo('Asia/Riyadh')
@@ -145,25 +146,50 @@ class State:
     def sent(self, day):
         return self.data.get(day, [])
 
-    def add(self, day, key):
-        self.data = {d: v for d, v in self.data.items() if d >= (date.fromisoformat(day)-timedelta(days=7)).isoformat()}
-        self.data.setdefault(day, []).append(key)
+    def _save_locked(self):
+        os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
+        tmp = self.path + f'.tmp-{os.getpid()}'
+        with open(tmp, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps(self.data))
+            handle.flush(); os.fsync(handle.fileno())
+        os.replace(tmp, self.path)
+
+    def reserve(self, day, key, max_per_day=None):
+        """Durable at-most-once reservation before any network send."""
         try:
-            os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
-            tmp = self.path + '.tmp'
-            open(tmp, 'w').write(json.dumps(self.data))
-            os.replace(tmp, self.path)
+            with _file_lock(self.path):
+                try:
+                    self.data = json.loads(open(self.path, encoding='utf-8').read())
+                except FileNotFoundError:
+                    self.data = {}
+                except (OSError, ValueError):
+                    return False  # corrupt dedupe state fails closed
+                if not isinstance(self.data, dict):
+                    return False
+                self.data = {d: v for d, v in self.data.items()
+                             if isinstance(v, list) and d >= (date.fromisoformat(day)-timedelta(days=7)).isoformat()}
+                sent = self.data.setdefault(day, [])
+                if key in sent or (max_per_day is not None and len(sent) >= max_per_day):
+                    return False
+                sent.append(key)
+                self._save_locked()
+                return True
         except OSError as e:
-            LOG.warning('breakout state not saved: %s', e)
+            LOG.warning('breakout state not saved: %s', type(e).__name__)
+            return False
+
+    def add(self, day, key):
+        return self.reserve(day, key)
 
 
-def check(now, state, send, fetch=fetch_spy_5m):
+def check(now, state, send, fetch=fetch_spy_5m, gate=None):
     """One pass. Sends only bars completed within MAX_SIGNAL_AGE; older Yahoo data fails closed."""
     x = now.astimezone(NY)
     d = x.date()
     if not is_session(d) or not (600 <= x.hour*60+x.minute <= close_mins(d)+5):
         return 0
     B = [b for b in fetch(now) if b[0].astimezone(NY).date() == d]
+    gate = gate or DailyNotificationGate.from_env(os.path.dirname(state.path) or '.')
     n = 0
     for tr in trades(B):
         key = tr['entry_t'].isoformat()
@@ -172,8 +198,13 @@ def check(now, state, send, fetch=fetch_spy_5m):
             continue
         if len(state.sent(d.isoformat())) >= MAX_PER_DAY:
             break
+        allowed, _ = gate.reserve(key='breakout-'+key, channel='telegram', state='TRIGGER',
+                                  symbol='SPY', direction='UP' if tr['d'] > 0 else 'DOWN', now=now)
+        if not allowed:
+            continue
+        if not state.reserve(d.isoformat(), key, MAX_PER_DAY):
+            continue
         if send(message(tr, now)):
-            state.add(d.isoformat(), key)
             n += 1
     return n
 

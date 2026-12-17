@@ -10,17 +10,23 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from hunter_runtime import HunterRuntime, SOURCE
+from hunter_runtime import HunterRuntime, SOURCE, format_research_event
+from operational_gate import DailyNotificationGate, ScenarioDeliveryLedger, load_readiness_evidence
 from poll_schedule import aligned_poll_delay, parse_poll_seconds
 
 LOG = logging.getLogger("suhail.globex")
-_STATUS = {"status": "not_started", "alerts_enabled": False, "readiness": "NOT_READY", "symbols": {}}
+_STATUS = {"status": "not_started", "alerts_enabled": False, "readiness": "NOT_READY",
+           "mode": "SHADOW", "orders_enabled": False, "symbols": {}}
 _THREAD = None
 
 
 def get_status(now=None):
     """JSON-safe snapshot for /health, including unavailable/stale market data."""
     snapshot = json.loads(json.dumps(_STATUS))
+    if "readiness_gate" not in snapshot:
+        snapshot["readiness_gate"] = load_readiness_evidence(now=now)
+        snapshot["readiness"] = snapshot["readiness_gate"]["readiness"]
+        snapshot["mode"] = snapshot["readiness_gate"]["mode"]
     if snapshot.get("timestamp"):
         now = now or datetime.now(timezone.utc)
         age = max(0., (now - datetime.fromisoformat(snapshot["timestamp"])).total_seconds())
@@ -53,36 +59,44 @@ def run_once(runtime=None, now=None, fetcher=None):
 
 
 
-def send_shadow_telegram(events, heartbeat, token=None, chat_id=None):
-    """Send clearly labelled research observations, never option trade recommendations.
+def send_shadow_telegram(events, heartbeat, token=None, chat_id=None, gate=None, ledger=None, now=None):
+    """Send labelled research observations through the shared daily gate.
 
-    Fail closed if the underlying feed is not fresh; dedupe is provided by
-    HunterRuntime's persisted event transitions, not by the messaging API.
+    Canonical events are notify-ineligible by default, so this remains a
+    no-op in shadow mode.  If a reviewed research event is ever made
+    eligible, EXIT/INVALIDATION is sent only for a scenario whose TRIGGER
+    reached Telegram, and it bypasses the entry cap.
     """
     token = token or os.getenv("TELEGRAM_BOT_TOKEN", "")
     chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID", "")
-    if not token or not chat_id or heartbeat.get("status") != "ok":
+    if not token or not chat_id:
         return 0
+    now = now or datetime.now(timezone.utc)
+    state_dir = Path(os.getenv("HUNTER_STATE_DIR", ".hunter-state"))
+    gate = gate or DailyNotificationGate.from_env(state_dir)
+    ledger = ledger or ScenarioDeliveryLedger.from_directory(state_dir)
     delivered = 0
     for event in events:
-        if not event.get("notify_eligible", False):
+        is_exit = event.get("state") in ("EXIT", "INVALIDATION")
+        if is_exit:
+            if not ledger.has(event.get("scenario_id"), channel="telegram"):
+                continue
+        else:
+            if heartbeat.get("status") != "ok":
+                continue
+            if not event.get("notify_eligible", False):
+                continue
+            if event.get("state") not in ("SETUP", "TRIGGER"):
+                continue
+            if event.get("source") != SOURCE:
+                continue
+            delay = event.get("detection_delay_seconds")
+            if delay is None or not (0 <= delay <= 90):
+                continue
+        allowed, _reason = gate.reserve_event(event, channel="telegram", now=now)
+        if not allowed:
             continue
-        if event.get("state") not in ("SETUP", "TRIGGER"):
-            continue
-        if event.get("source") != SOURCE:
-            continue
-        delay = event.get("detection_delay_seconds")
-        if delay is None or not (0 <= delay <= 90):
-            continue
-        direction = "صعود" if event["direction"] == "UP" else "هبوط"
-        message = ("🔬 سهيل هنتر | رصد تجريبي وليس توصية شراء\n"
-                   f"الحالة: {event['state']} | الأصل: {event['symbol']}\n"
-                   f"الاتجاه المحتمل: {direction}\n"
-                   f"السعر المرجعي: {event['price']}\n"
-                   f"مستوى الإلغاء: {event['invalidation']}\n"
-                   f"وقت الشمعة UTC: {event['bar_end']}\n"
-                   f"تأخر الرصد: {delay:.0f} ثانية\n"
-                   "لا توجد بيانات أسعار عقود SPX أو سترايك أو دخول موثوق.")
+        message = format_research_event(event)
         payload = urllib.parse.urlencode({"chat_id": chat_id, "text": message}).encode()
         try:
             with urllib.request.urlopen(
@@ -91,6 +105,10 @@ def send_shadow_telegram(events, heartbeat, token=None, chat_id=None):
             ) as response:
                 if response.status == 200:
                     delivered += 1
+                    if event.get("state") == "TRIGGER":
+                        ledger.mark(event.get("scenario_id"), channel="telegram")
+                    elif is_exit:
+                        ledger.mark(event.get("scenario_id"), channel="telegram", kind=event["state"])
         except Exception as exc:
             LOG.warning("Hunter Telegram delivery failed: %s", type(exc).__name__)
     return delivered

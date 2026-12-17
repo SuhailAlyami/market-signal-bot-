@@ -71,10 +71,24 @@ def snapshot(direction: str, *, client_id: int = 81, timeout: float = 15) -> dic
             quote_time = ticker.time
             if quote_time is None or quote_time.tzinfo is None:
                 continue
+            bid_size = getattr(ticker, "bidSize", None)
+            ask_size = getattr(ticker, "askSize", None)
+            sizes_ok = all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                           and math.isfinite(float(x)) and float(x) >= 0
+                           for x in (bid_size, ask_size))
             quotes.append(OptionQuote(
                 symbol="SPX", expiry=collected_at.astimezone(ZoneInfo("America/New_York")).date().isoformat(),
                 right=right, strike=float(ticker.contract.strike), bid=float(bid), ask=float(ask),
-                quote_time=quote_time, source="IBKR TWS live", live_verified=True))
+                quote_time=quote_time, source="IBKR TWS live", live_verified=True,
+                contract_id=getattr(ticker.contract, "conId", None),
+                trading_class=getattr(ticker.contract, "tradingClass", None),
+                exchange=getattr(ticker.contract, "exchange", None),
+                bid_size=float(bid_size) if sizes_ok else None,
+                ask_size=float(ask_size) if sizes_ok else None,
+                size_status="provided" if sizes_ok else "not_provided",
+                quote_time_kind="ticker_update_unverified",
+                received_at=collected_at, feed_status="REALTIME",
+                market_data_type=ticker.marketDataType))
         # The index ticker timestamp is required too; never invent freshness.
         index_time = index_ticker.time
         if index_time is None or index_time.tzinfo is None:

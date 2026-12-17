@@ -5,7 +5,8 @@ from pathlib import Path
 import urllib.request
 import urllib.parse
 
-from github_signal_delivery import recommendation
+from github_signal_delivery import recommendation, exit_message
+from operational_gate import DailyNotificationGate, ScenarioDeliveryLedger
 
 
 def default_config():
@@ -52,7 +53,7 @@ def send_once(credentials,text,receipt):
     except Exception as exc:
         status={'status':'uncertain_no_automatic_resend','error_type':type(exc).__name__,
                 'http_status':getattr(exc,'code',None)}
-    receipt.write_text(json.dumps(status),encoding='utf-8');return status
+    temporary=receipt.with_suffix('.tmp');temporary.write_text(json.dumps(status),encoding='utf-8');temporary.replace(receipt);return status
 
 
 def verify_once(directory,heartbeat):
@@ -66,14 +67,34 @@ def verify_once(directory,heartbeat):
                      'رصد ES اللحظي مفعّل؛ لا صفقات. UTC: '+datetime.now(timezone.utc).isoformat(),receipt)
 
 
-def deliver(events,heartbeat,directory):
+def deliver(events,heartbeat,directory,gate=None,ledger=None,now=None):
     credentials=load_credentials()
     if not credentials:return []
+    now=now or datetime.now(timezone.utc)
+    gate=gate or DailyNotificationGate.from_env(directory)
+    ledger=ledger or ScenarioDeliveryLedger.from_directory(directory)
     results=[]
     for event in events:
-        message,reason=recommendation(event,heartbeat,datetime.now(timezone.utc))
+        is_exit=event.get('state') in ('EXIT','INVALIDATION')
+        if is_exit and not ledger.has(event.get('scenario_id'),channel='telegram'):
+            results.append({'event_id':event.get('event_id'),'status':'blocked','reason':'trigger_not_delivered_on_channel'});continue
+        message,reason=(exit_message(event,heartbeat,now) if is_exit
+                        else recommendation(event,heartbeat,now))
         if not message:
-            results.append({'status':'blocked','reason':reason});continue
+            results.append({'event_id':event.get('event_id'),'status':'blocked','reason':reason});continue
+        receipt=Path(directory)/'telegram-delivery'/(message['key']+'.json')
+        if receipt.exists():
+            try: prior=json.loads(receipt.read_text(encoding='utf-8'))
+            except (OSError,ValueError): prior={}
+            if prior.get('status')=='telegram_accepted':
+                ledger.mark(event.get('scenario_id'),channel='telegram',kind=event.get('state') if is_exit else 'TRIGGER')
+            results.append({'status':'deduplicated','key':message['key']});continue
+        allowed,gate_reason=gate.reserve_event({**event,'key':message['key']},channel='telegram',now=now)
+        if not allowed:
+            results.append({'event_id':event.get('event_id'),'status':'blocked','reason':gate_reason});continue
         body=message['body'].split('<!--',1)[0]
-        results.append(send_once(credentials,body,Path(directory)/'telegram-delivery'/(message['key']+'.json')))
+        result=send_once(credentials,body,receipt)
+        if result.get('status')=='telegram_accepted':
+            ledger.mark(event.get('scenario_id'),channel='telegram',kind=event.get('state') if is_exit else 'TRIGGER')
+        results.append(result)
     return results

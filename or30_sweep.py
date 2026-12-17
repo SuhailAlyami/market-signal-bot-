@@ -26,6 +26,7 @@ TARGET_R = 2.0
 MAX_SIGNAL_AGE = timedelta(minutes=2)
 SOURCE = 'Yahoo ^GSPC 5m (delayed/unverified)'
 HERE = os.path.dirname(os.path.abspath(__file__))
+from operational_gate import DailyNotificationGate
 
 
 def fetch_gspc_5m(now):
@@ -99,7 +100,7 @@ def message(x, now=None):
     ])
 
 
-def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_gspc_5m):
+def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_gspc_5m, gate=None, state=None):
     """GitHub Actions job: checks every 60 s from 10:00 until the day is decided or 11:40 NY. One alert at most."""
     if send is None:
         sys.path.insert(0, os.path.join(HERE, 'range_alert'))
@@ -127,6 +128,16 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
             age = now - (s['t']+timedelta(minutes=5))
             if not timedelta(0) <= age <= MAX_SIGNAL_AGE:
                 print('OR30_STALE_NOT_SENT', s['t'].isoformat()); return 0
+            state_dir = os.getenv('HUNTER_STATE_DIR', '.hunter-state')
+            gate = gate or DailyNotificationGate.from_env(state_dir)
+            if state is None:
+                from render_breakout import State
+                state = State(os.path.join(state_dir, 'or30_sent.json'))
+            key = 'or30-' + s['t'].isoformat()
+            allowed, _ = gate.reserve(key=key, channel='telegram', state='TRIGGER',
+                                      symbol='SPX', direction='UP' if s['d'] > 0 else 'DOWN', now=now)
+            if not allowed or not state.reserve(now.astimezone(NY).date().isoformat(), key, 1):
+                print('OR30_DEDUPLICATED_OR_CAPPED', s['t'].isoformat()); return 0
             ok = send(message(s, now))
             print('OR30_SENT' if ok else 'OR30_SEND_FAILED', json.dumps({k: (v.isoformat() if k == 't' else v) for k, v in s.items()}))
             return 1 if ok else 0

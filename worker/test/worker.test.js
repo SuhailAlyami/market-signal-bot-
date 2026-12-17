@@ -162,7 +162,16 @@ test('breakout alert fails closed after 120s and labels Yahoo age/source', async
   let sent = 0;
   for (let m = -10; m <= 30; m += 5) if (await W.breakoutAlert(new Date(entryEnd.getTime() + m * 6e4 + 6e4), f)) sent++;
   assert.equal(sent, 1);
-  const msg = await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4), f);
+  const msg = await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4), f, { reserve: false });
   assert.ok(msg.includes('للمراقبة فقط') && msg.includes('إلغاء مرجعي') && msg.includes('delayed/unverified') && msg.includes('60 ثانية'));
   assert.equal(await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4 * 4), f), null);
+});
+
+
+test('breakout reservation is isolate-local dedupe with daily cap', () => {
+  assert.equal(W.reserveBreakout('a', '2099-01-01'), true);
+  assert.equal(W.reserveBreakout('a', '2099-01-01'), false);
+  assert.equal(W.reserveBreakout('b', '2099-01-01'), true);
+  assert.equal(W.reserveBreakout('c', '2099-01-01'), true);
+  assert.equal(W.reserveBreakout('d', '2099-01-01'), false);
 });

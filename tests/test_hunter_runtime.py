@@ -210,6 +210,29 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(result["heartbeat"]["risk"]["false_triggers"], 2)
         self.assertTrue(any(r.get("decision") == "RISK_BLOCKED" for r in self.records()))
 
+    def test_first_received_bar_scenario_link_and_restart_hysteresis(self):
+        first = self.poll()
+        setup = first["events"][0]
+        self.assertTrue(setup["scenario_id"])
+        self.assertEqual(setup["score_snapshot"]["status"], "uncalibrated")
+        self.assertIn("atr", setup["feature_snapshot"])
+        archived = [r for r in self.records() if r["record_type"] == "first_received_bar"]
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(archived[0]["bar_end"], NOW.isoformat())
+        self.assertEqual(archived[0]["revision_policy"], "first_received_only")
+        # A provider revision of the same bar is not reprocessed or archived.
+        self.frame.iloc[-1, self.frame.columns.get_loc("Close")] = 99.8
+        self.assertEqual(self.poll()["events"], [])
+        self.assertEqual(len([r for r in self.records() if r["record_type"] == "first_received_bar"]), 1)
+        # Restart with an active setup: exit remains available, then two
+        # healthy bars are required before any new setup can form.
+        restarted = self.new_runtime()
+        self.append(NOW + timedelta(minutes=1), 98.5)
+        exit_result = self.poll(NOW + timedelta(minutes=1), restarted)
+        self.assertEqual(exit_result["events"][0]["state"], "INVALIDATION")
+        self.assertEqual(exit_result["events"][0]["scenario_id"], setup["scenario_id"])
+        self.assertEqual(exit_result["events"][0]["parent_event_id"], setup["event_id"])
+
     def test_notification_cap_only_limits_delivery_and_reservation_survives_restart(self):
         result = self.poll()
         gate = NotificationGate(self.runtime, max_daily=1, cooldown_seconds=0)
@@ -221,7 +244,11 @@ class RuntimeTests(unittest.TestCase):
         self.append(NOW + timedelta(minutes=1), 98.5)
         new_result = self.poll(NOW + timedelta(minutes=1))
         self.assertEqual(new_result["events"][0]["state"], "INVALIDATION")
-        self.assertFalse(gate.reserve({**new_result["events"][0], "notify_eligible": True}, NOW + timedelta(minutes=1)))
+        # EXIT/INVALIDATION bypass the entry cap: suppressing an exit after
+        # a delivered trigger would be the dangerous failure mode.
+        exit_event = {**new_result["events"][0], "exit_notify_eligible": True}
+        self.assertTrue(gate.reserve(exit_event, NOW + timedelta(minutes=1)))
+        self.assertFalse(gate.reserve(exit_event, NOW + timedelta(minutes=1)))
 
     def test_corrupt_or_malformed_state_fails_closed(self):
         for value in ("not json", "[]", "null", '{"version":1,"symbols":{"ES=F":[]},"pending":[],"notifications":{}}',
