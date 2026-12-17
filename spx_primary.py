@@ -65,7 +65,7 @@ def index_frame(client,now=None):
     frame=pd.DataFrame(rows,index=pd.to_datetime(keys,unit='s',utc=True),columns=['Open','High','Low','Close'])
     frame.attrs.update(source='IBKR Gateway TWS API',symbol='SPX',security_type='IND',
         volume_semantics='index volume not published; no synthetic SPX volume',market_data_type=1,
-        live_feed_verified=True,last_trade_time=trade.isoformat(),last_price=prices[-1]['price'],
+        live_feed_verified=True,contract_id=getattr(getattr(client,'contract',None),'conId',None),last_trade_time=trade.isoformat(),last_price=prices[-1]['price'],
         observed_at=now.isoformat(),bar_publication_latency_verified=False)
     completed=[k for k in keys if k+60<=now.timestamp()]
     if not completed or now.timestamp()-completed[-1]-60>90:raise RuntimeError('spx_bars_stale')
@@ -76,22 +76,41 @@ def option_candidate(client,frame,direction,now=None):
     now=now or datetime.now(UTC);quotes=[];identities={}
     for req,contract in client.options.items():
         items=list(client.quotes.get(req,[]))
-        bid=[q for q in items if q.get('type')==1];ask=[q for q in items if q.get('type')==2]
+        bid=[q for q in items if q.get('type')==1 and 'price' in q]
+        ask=[q for q in items if q.get('type')==2 and 'price' in q]
+        bid_sizes=[q for q in items if q.get('type')==0 and 'size' in q]
+        ask_sizes=[q for q in items if q.get('type')==3 and 'size' in q]
         # Require actual repeated book callbacks, not an initial frozen snapshot.
         if client.types.get(req)!=1 or len(bid)<2 or len(ask)<2:continue
-        received=min(datetime.fromisoformat(bid[-1]['received_at']),datetime.fromisoformat(ask[-1]['received_at']))
+        bid_at=datetime.fromisoformat(bid[-1]['received_at'])
+        ask_at=datetime.fromisoformat(ask[-1]['received_at'])
+        received=min(bid_at,ask_at)
         expiry=datetime.strptime(contract.lastTradeDateOrContractMonth[:8],'%Y%m%d').date().isoformat()
         q=OptionQuote('SPX',expiry,contract.right,contract.strike,bid[-1]['price'],ask[-1]['price'],
-                      received,'IBKR Gateway TWS API; bid/ask local receipt',True)
+                      received,'IBKR Gateway TWS API; bid/ask local receipt',True,
+                      contract_id=contract.conId,trading_class=getattr(contract,'tradingClass',None),
+                      exchange=getattr(contract,'exchange',None),
+                      bid_size=bid_sizes[-1]['size'] if bid_sizes else None,
+                      ask_size=ask_sizes[-1]['size'] if ask_sizes else None,
+                      size_status='provided' if bid_sizes and ask_sizes else 'not_provided',
+                      quote_time_kind='local_receipt_not_exchange_timestamp',
+                      bid_received_at=bid_at,ask_received_at=ask_at,received_at=max(bid_at,ask_at),
+                      feed_status='REALTIME',market_data_type=client.types.get(req))
         quotes.append(q);identities[(q.expiry,q.right,q.strike)]=contract.conId
     selected=select_spx_0dte(quotes,direction='CALL' if direction=='UP' else 'PUT',
         underlying=frame.attrs['last_price'],underlying_time=datetime.fromisoformat(frame.attrs['last_trade_time']),
         now=now,underlying_live_verified=True)
     if selected is None:return None
-    return {'symbol':'SPX','contract_id':identities[(selected.expiry,selected.right,selected.strike)],
+    return {'symbol':'SPX','contract_id':selected.contract_id or identities[(selected.expiry,selected.right,selected.strike)],
+        'trading_class':selected.trading_class,'exchange':selected.exchange,
         'expiry':selected.expiry,'right':selected.right,'strike':selected.strike,'bid':selected.bid,'ask':selected.ask,
-        'quote_time':selected.observed_at,'source':selected.source,'market_data_type':1,
-        'live_verified':True,'quote_timestamp_kind':'local_receipt_not_exchange_timestamp'}
+        'bid_size':selected.bid_size,'ask_size':selected.ask_size,'size_status':selected.size_status,
+        'quote_time':selected.observed_at,'bid_received_at':selected.bid_received_at,
+        'ask_received_at':selected.ask_received_at,'received_at':selected.received_at,
+        'quote_age_seconds':selected.quote_age_seconds,
+        'source':selected.source,'market_data_type':selected.market_data_type,
+        'feed_status':selected.feed_status,
+        'live_verified':True,'quote_timestamp_kind':selected.quote_time_kind}
 
 
 def connect_primary():
@@ -195,6 +214,15 @@ def run(directory,es_fetch,stop,github_enabled=False,telegram_enabled=False):
                 from github_signal_delivery import deliver
                 from telegram_signal_delivery import deliver as telegram_deliver
                 for event in result['events']:
+                    if event['state'] in ('EXIT','INVALIDATION'):
+                        channels=[]
+                        if github_enabled:channels.append(('github',deliver))
+                        if telegram_enabled:channels.append(('telegram',telegram_deliver))
+                        for channel,sender in channels:
+                            try:
+                                for receipt in sender([event],result['heartbeat'],directory):journal({'channel':channel,**receipt})
+                            except Exception as exc:journal({'channel':channel,'status':'unavailable','error_type':type(exc).__name__})
+                        continue
                     if event['state']!='TRIGGER':continue
                     es=es_fetch();derived=supporting_frame(frame,es)
                     last_key=pd.Timestamp(event['bar_end'])-pd.Timedelta(minutes=2)
@@ -212,10 +240,15 @@ def run(directory,es_fetch,stop,github_enabled=False,telegram_enabled=False):
                     channels=[]
                     if github_enabled:channels.append(('github',deliver))
                     if telegram_enabled:channels.append(('telegram',telegram_deliver))
+                    receipts=[]
                     for channel,sender in channels:
                         try:
-                            for receipt in sender([plan],result['heartbeat'],directory):journal({'channel':channel,**receipt})
+                            for receipt in sender([plan],result['heartbeat'],directory):
+                                receipts.append(receipt);journal({'channel':channel,**receipt})
                         except Exception as exc:journal({'channel':channel,'status':'unavailable','error_type':type(exc).__name__})
+                    if receipts and all(r.get('status')=='blocked' for r in receipts):
+                        runtime.reject_plan(plan,receipts[0].get('reason') or 'delivery_blocked')
+                        journal({'status':'signal_blocked','reason':receipts[0].get('reason') or 'delivery_blocked'})
             if client.lost or time.monotonic()-connected_at>300 or report.get('blocker')=='spx_bars_stale':
                 client.disconnect();client=None
             failures=0

@@ -108,14 +108,16 @@ def ingest():
                 if not -TRANSPORT_CLOCK_SKEW_SECONDS<=age<=30:_health['primary']['status']='stale_primary_monitor'
             except (KeyError,ValueError,TypeError):
                 _health['primary']['status']='unverified_primary_monitor'
-        plans=[];blocked=[]
+        plans=[];blocked=[];exit_events=[]
         for event in result['events']:
+            if event.get('state') in ('EXIT','INVALIDATION'):
+                exit_events.append(event);continue
             plan,reason=complete_plan(event,frame,now=now)
             if plan: plans.append(plan)
             elif event.get('state')=='TRIGGER':
                 _runtime.reject_plan(event,reason)
                 blocked.append(reason)
-        return jsonify(heartbeat=_health,events=plans,blocked=blocked,orders_enabled=False)
+        return jsonify(heartbeat=_health,events=plans,exit_events=exit_events,blocked=blocked,orders_enabled=False)
 
 
 def push_frame(frame,contract,url,secret,primary_status=None):
@@ -135,6 +137,6 @@ def push_frame(frame,contract,url,secret,primary_status=None):
         def redirect_request(self,*args,**kwargs): return None
     with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,data=raw,headers=headers),timeout=15) as response:
         result=json.load(response)
-    if not isinstance(result.get('events'),list) or not isinstance(result.get('heartbeat'),dict):
+    if not isinstance(result.get('events'),list) or not isinstance(result.get('exit_events',[]),list) or not isinstance(result.get('heartbeat'),dict):
         raise ValueError('invalid_relay_response')
     return result

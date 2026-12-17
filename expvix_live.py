@@ -11,6 +11,7 @@ import os
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from operational_gate import DailyNotificationGate
 
 NY = ZoneInfo('America/New_York')
 MAX_PER_DAY = int(os.getenv('EXPVIX_MAX_PER_DAY', '3'))
@@ -73,11 +74,12 @@ def message(s, now):
     ])
 
 
-def check(now, state, send, fetch=fetch_5m):
+def check(now, state, send, fetch=fetch_5m, gate=None):
     """One pass: send only signals whose completed bar is <= MAX_SIGNAL_AGE old."""
     x = now.astimezone(NY); day = x.date().isoformat()
     if not 600 <= x.hour*60+x.minute <= 15*60+10:
         return 0
+    gate = gate or DailyNotificationGate.from_env(os.path.dirname(state.path) or '.')
     n = 0
     for s in signals(fetch('^GSPC', now), fetch('^VIX', now)):
         key = 'expvix-'+s['t'].isoformat()
@@ -86,6 +88,14 @@ def check(now, state, send, fetch=fetch_5m):
             continue
         if sum(k.startswith('expvix-') for k in state.sent(day)) >= MAX_PER_DAY:
             break
+        allowed, _ = gate.reserve(key=key, channel='telegram', state='TRIGGER',
+                                  symbol='SPX', direction='UP' if s['side'] > 0 else 'DOWN', now=now)
+        if not allowed:
+            continue
+        # Reserve in the rule state too, before network: uncertain delivery
+        # must not be resent by the next minute's loop.
+        if not state.reserve(day, key):
+            continue
         if send(message(s, now)):
-            state.add(day, key); n += 1
+            n += 1
     return n

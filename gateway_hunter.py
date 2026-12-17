@@ -63,6 +63,8 @@ class DataClient(EWrapper, EClient):
         self.received = 0
         self.tick_count = 0
         self.last_price = None
+        self.quote = {}
+        self.contract = None
         self.lost = False
         self.errors = []
         self.partial_builders = {15: QuoteBarBuilder(15), 30: QuoteBarBuilder(30)}
@@ -100,6 +102,11 @@ class DataClient(EWrapper, EClient):
         if price > 0:
             self.received = time.time()
             self.tick_count += 1
+            names = {1: "bid", 2: "ask", 4: "last"}
+            if tickType in names:
+                with self.lock:
+                    self.quote[names[tickType]] = price
+                    self.quote[names[tickType] + "_received_at"] = stamp()
             if tickType == 4:
                 self.last_price = price
                 # Shadow-only provisional bars from the existing stream; no
@@ -110,6 +117,15 @@ class DataClient(EWrapper, EClient):
                     for builder in self.partial_builders.values():
                         builder.add(price, provider_at, received_at,
                                     realtime_verified=(self.kind == 1))
+
+    def tickSize(self, reqId, tickType, size):
+        # IBKR: 0=bid size, 3=ask size, 5=last size, 8=volume.  Record
+        # only callbacks actually received; never infer a missing size.
+        names = {0: "bid_size", 3: "ask_size", 5: "last_size", 8: "volume"}
+        if tickType in names and size is not None and float(size) >= 0:
+            with self.lock:
+                self.quote[names[tickType]] = float(size)
+                self.quote[names[tickType] + "_received_at"] = stamp()
 
     def tickString(self, reqId, tickType, value):
         if tickType == 45:
@@ -154,7 +170,17 @@ class DataClient(EWrapper, EClient):
             frame = pd.DataFrame([self.rows[k] for k in keys],
                 index=pd.to_datetime(keys, unit='s', utc=True),
                 columns=['Open', 'High', 'Low', 'Close', 'Volume'])
+        quote_metadata = dict(self.quote)
+        quote_metadata.update(
+            source=SOURCE, market_data_type=self.kind,
+            live_feed_verified=self.kind == 1,
+            contract_id=getattr(self.contract, "conId", None),
+            size_status=("provided" if {"bid_size", "ask_size"} <= quote_metadata.keys()
+                         else "not_provided"),
+            quote_time_kind="local_receipt_not_exchange_timestamp")
         frame.attrs.update(source=SOURCE, live_feed_verified=True,
+                           contract_id=getattr(self.contract, "conId", None),
+                           quote_metadata=quote_metadata,
                            partial_bars={str(k): v.snapshot() for k, v in self.partial_builders.items()},
                            observed_at=stamp(), market_data_type=self.kind,
                            last_trade_time=datetime.fromtimestamp(self.trade_time, UTC).isoformat(),
@@ -281,7 +307,7 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
                         primary_status['sampled_option_count']=len(raw_status.get('sampled_options',[]))
                     relay=push_frame(current.frame('ES'),current.contract,relay_config['url'],relay_config['secret'],primary_status=primary_status)
                     delivery_heartbeat=relay['heartbeat']
-                    if github_signals or telegram_signals: outgoing=relay['events']
+                    if github_signals or telegram_signals: outgoing=[*relay['events'],*relay.get('exit_events',[])]
                     journal({'event':'relay','status':relay['heartbeat']['status'],
                              'remote_timestamp':relay['heartbeat']['timestamp']})
                 except Exception as exc:
@@ -290,6 +316,8 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
             elif (github_signals or telegram_signals) and current:
                 from es_signal_plan import complete_plan
                 for event in result['events']:
+                    if event.get('state') in ('EXIT','INVALIDATION'):
+                        outgoing.append(event);continue
                     try:
                         plan,reason = complete_plan(event,current.frame('ES'),now=datetime.now(timezone.utc))
                     except RuntimeError:
@@ -301,21 +329,31 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
             deliveries = deliver(outgoing, delivery_heartbeat, directory) if github_signals else []
             for delivery in deliveries:
                 journal({'event': 'github_delivery', **delivery})
-                if delivery.get('status') == 'blocked':
-                    blocked_plan = next((plan for plan in outgoing
-                                         if plan.get('event_id') == delivery.get('event_id')), None)
-                    if blocked_plan is not None:
-                        runtime.reject_plan(blocked_plan, delivery.get('reason') or 'delivery_blocked')
+            telegram_deliveries = []
             if telegram_signals:
                 try:
                     from telegram_signal_delivery import deliver as telegram_deliver,verify_once
                     verification=verify_once(directory,delivery_heartbeat)
                     if verification and verification['status']!='telegram_credentials_unavailable':
                         journal({'event':'telegram_verification',**verification})
-                    for delivery in telegram_deliver(outgoing,delivery_heartbeat,directory):
+                    telegram_deliveries = telegram_deliver(outgoing,delivery_heartbeat,directory)
+                    for delivery in telegram_deliveries:
                         journal({'event':'telegram_delivery',**delivery})
                 except Exception as exc:
                     journal({'event':'telegram_delivery','status':'unavailable','error_type':type(exc).__name__})
+            # Reject a local trigger only after every enabled channel has
+            # blocked it.  Rejecting after GitHub alone could kill the
+            # scenario while Telegram still delivers the entry, leaving no
+            # linked EXIT for the user.
+            if not relay_config:
+                enabled_deliveries = deliveries + telegram_deliveries
+                for plan in outgoing:
+                    if plan.get('state') != 'TRIGGER':
+                        continue
+                    related = [d for d in enabled_deliveries
+                               if d.get('event_id') == plan.get('event_id')]
+                    if related and all(d.get('status') == 'blocked' for d in related):
+                        runtime.reject_plan(plan, related[0].get('reason') or 'delivery_blocked')
             status = heartbeat['status']
             evidence = {'time': stamp(), 'status': status, 'source': SOURCE,
                         'sessions': session_count, 'orders_enabled': False,

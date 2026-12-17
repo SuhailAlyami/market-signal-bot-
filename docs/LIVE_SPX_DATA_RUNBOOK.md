@@ -151,3 +151,23 @@ Cboe DataShop 1-minute option quote interval files are delayed ~15 minutes; unsu
    multiple open sessions before enabling any executable alert.
 4. GitHub Actions/Render free scheduling and ephemeral state cannot guarantee
    low latency or durable dedupe. A persistent host is required for that.
+
+## Operational readiness and shadow measurement
+
+- `operational_health.py` emits the unified readiness gate and optional
+  detector metrics from a shadow journal. It performs no network or broker
+  access and sends nothing.
+- Executable entry delivery is blocked unless fresh evidence proves all
+  criteria in `operational_gate.READINESS_CRITERIA`. Do not create evidence
+  by assertion: each criterion needs an observed artifact/timestamp from the
+  actual persistent host and feed, and forward evidence must be net after
+  spread/fees/slippage stress with a positive session-cluster CI lower bound.
+- Gateway `tickSize` callbacks now preserve bid/ask sizes and receipt times.
+  If sizes are absent, `size_status=not_provided`; executable SPX delivery
+  fails closed. MCP sizes remain not provided until a licensed shadow session
+  verifies the actual payload keys.
+- First-received bars, scenario linkage, and feature snapshots are journaled
+  for future precision/recall/lead-time measurement. They do not retroactively
+  create labels or prove an edge.
+- The weekday `shadow-health` workflow is measurement only. A green workflow
+  with `NOT_READY` is expected and must not be interpreted as live readiness.

@@ -1239,10 +1239,16 @@ START_TIME = time.time()
 
 @app.route('/')
 def home():
+    from operational_gate import load_readiness_evidence
+    gate = load_readiness_evidence()
     return jsonify({
         'status': 'active',
         'system': 'Suhail Hunter — research shadow monitor',
-        'prediction_readiness': 'NOT READY',
+        'prediction_readiness': gate['readiness'].replace('_', ' '),
+        'readiness': gate['readiness'],
+        'readiness_gate': gate,
+        'mode': gate['mode'],
+        'orders_enabled': False,
         'uptime': time.time() - START_TIME,
         'timestamp': datetime.now().isoformat()
     })
@@ -1253,9 +1259,16 @@ def health():
     from ibkr_mcp_worker import get_status as ibkr_status
     from gateway_relay import enabled as gateway_relay_enabled, health as relay_health
     snapshot = relay_health() if gateway_relay_enabled() else get_status()
+    from operational_gate import load_readiness_evidence
+    gate = snapshot.get('readiness_gate') or load_readiness_evidence()
     return jsonify({
         'process': 'alive',
-        'prediction_readiness': 'NOT READY',
+        'prediction_readiness': gate['readiness'].replace('_', ' '),
+        'readiness': gate['readiness'],
+        'readiness_gate': gate,
+        'mode': gate['mode'],
+        'executable_alerts_allowed': gate['executable_alerts_allowed'],
+        'orders_enabled': False,
         'uptime': time.time() - START_TIME,
         'hunter': snapshot,
         'ibkr': ibkr_status(),

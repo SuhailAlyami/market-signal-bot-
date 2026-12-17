@@ -29,6 +29,11 @@ def candidate(bars,index):
     f=features(bars,index)
     direction=candidate_signal(f,'pre_level',{**DEFAULT_PARAMS,'proximity':PROXIMITY,'rvol':MIN_RVOL})
     if not direction:return None
+    # Snapshot only: carrying causal features into the journal does not
+    # change the frozen binary rule or create a calibrated score.
+    snapshot={key:(float(value) if isinstance(value,(int,float)) and not isinstance(value,bool) else value)
+              for key,value in f.items()}
     return dict(direction=int(direction),price=float(f['close']),atr=float(f['atr']),
                 level=float(f['level_high'] if direction>0 else f['level_low']),
-                invalidation=float(f['close']-direction*f['atr']),rvol=float(f['rvol']))
+                invalidation=float(f['close']-direction*f['atr']),rvol=float(f['rvol']),
+                features=snapshot,score=None,rule_version=VERSION)

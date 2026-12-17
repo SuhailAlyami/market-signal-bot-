@@ -213,14 +213,27 @@ export async function spySession(now, fetcher, range = '1d') {
     .filter(b => b.c != null && b.t.getTime() + 5 * 6e4 <= now.getTime() && ny(b.t).mins >= 570 && ny(b.t).mins < closeMins(ny(b.t).iso));
 }
 const BYDAY = B => B.reduce((m, b) => { (m[ny(b.t).iso] ||= []).push(b); return m; }, {});
-export async function breakoutAlert(now, fetcher = fetch) {
+// Best-effort isolate-local dedupe/cap.  This is NOT shared or durable:
+// a new isolate can resend, and Python/Render/GitHub have separate ledgers.
+// A shared guarantee requires owner-provisioned KV/Durable Object storage.
+const breakoutReservations = new Map();
+export function reserveBreakout(key, day, maxPerDay = 3) {
+  const sent = breakoutReservations.get(day) || [];
+  if (sent.includes(key) || sent.length >= maxPerDay) return false;
+  sent.push(key); breakoutReservations.set(day, sent);
+  for (const old of breakoutReservations.keys()) if (old < day) breakoutReservations.delete(old);
+  return true;
+}
+export async function breakoutAlert(now, fetcher = fetch, { reserve = true } = {}) {
   const t = ny(now);
   if (!isSession(t.iso)) return null;
   const B = BYDAY(await spySession(now, fetcher))[t.iso] || [];
   // Yahoo is delayed/unverified: fail closed unless the completed bar is <=120s old.
   const fresh = breakoutTrades(B).filter(x => { const age = now.getTime() - (x.entryT.getTime() + 5 * 6e4); return age >= 0 && age <= 120e3; });
   if (!fresh.length) return null;
-  const x = fresh[0], spx = v => (v * 10).toFixed(0), ageSec = Math.max(0, Math.round((now - (x.entryT.getTime() + 3e5)) / 1000));
+  const x = fresh[0];
+  if (reserve && !reserveBreakout(`breakout-${x.entryT.toISOString()}-${x.d}`, t.iso)) return null;
+  const spx = v => (v * 10).toFixed(0), ageSec = Math.max(0, Math.round((now - (x.entryT.getTime() + 3e5)) / 1000));
   return [`👀 للمراقبة فقط — ليس توصية دخول: كسر صندوق مع حجم ${x.d > 0 ? 'لأعلى 📈' : 'لأسفل 📉'}`,
     `SPY: مستوى الكسر ${x.e.toFixed(2)} | إلغاء مرجعي ${x.stop.toFixed(2)} | هدف مرجعي ${x.tgt.toFixed(2)} (1.5 × المخاطرة)`,
     `≈ SPX: مستوى الكسر ${spx(x.e)} | إلغاء مرجعي ${spx(x.stop)} | هدف مرجعي ${spx(x.tgt)}`,
@@ -410,7 +423,7 @@ export const SILENT_JOBS = new Set(['evening']);
 
 async function runJob(job, env, now, send = true) {
   try {
-    const msg = await JOBS[job](now);
+    const msg = await JOBS[job](now, fetch, { reserve: send });
     if (msg && send) await telegram(env, msg);
     else if (msg) console.log(`${job} (not sent):\n${msg}`);
     return msg || 'NO_SESSION';

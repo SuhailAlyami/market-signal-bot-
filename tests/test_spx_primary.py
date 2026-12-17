@@ -61,11 +61,11 @@ class SPXTests(unittest.TestCase):
         event=dict(symbol='SPX',state='TRIGGER',signal_status='COMPLETE',notify_eligible=True,
             direction='UP',bar_end=t,detected_at=t,event_id='fixture',entry_zone=[7000,7001],stop_loss=6999,
             targets=[7002,7003],reason='fixture')
-        heartbeat={'status':'ok','timestamp':t,'symbols':{'SPX':{'status':'ok','live_feed_verified':True,
+        heartbeat={'status':'ok','timestamp':t,'readiness_gate':{'executable_alerts_allowed':True},'symbols':{'SPX':{'status':'ok','live_feed_verified':True,
             'feed_metadata':{'source':'IBKR Gateway TWS API','market_data_type':1,'last_trade_time':t,'last_price':7000.5}}}}
         self.assertIsNone(recommendation(event,heartbeat,now)[0])
         event['option_contract']={'symbol':'SPX','market_data_type':1,'live_verified':True,'right':'C',
-            'contract_id':123,'expiry':'2026-10-22','strike':7000.,'bid':10.,'ask':10.5,'quote_time':t,'source':'fixture'}
+            'contract_id':123,'expiry':'2026-10-22','strike':7000.,'bid':10.,'ask':10.5,'bid_size':5,'ask_size':7,'size_status':'provided','quote_time':t,'source':'fixture','quote_timestamp_kind':'local_receipt_not_exchange_timestamp'}
         message,reason=recommendation(event,heartbeat,now)
         self.assertIsNone(reason);self.assertIn('SPX',message['title']);self.assertIn('Bid: 10.0',message['body'])
         event['option_contract']['quote_time']=(now-timedelta(seconds=11)).isoformat()

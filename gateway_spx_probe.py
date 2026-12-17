@@ -47,6 +47,11 @@ class Probe(DataClient):
         if price > 0:
             self._record_quote(reqId, {'type': tickType, 'price': price, 'received_at': stamp()})
 
+    def tickSize(self, reqId, tickType, size):
+        if tickType in (0, 3, 5, 8) and size is not None and float(size) >= 0:
+            self._record_quote(reqId, {'type': tickType, 'size': float(size),
+                                       'received_at': stamp(), 'kind': 'size'})
+
     def tickString(self, reqId, tickType, value):
         if tickType in (45, 88):
             self._record_quote(reqId, {'type': tickType, 'value': value, 'received_at': stamp()})
