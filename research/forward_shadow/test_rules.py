@@ -108,9 +108,21 @@ class Rules(unittest.TestCase):
 
     def test_summary_verdicts(self):
         self.assertEqual(run.summary([])['n'], 0)
-        tr = [dict(R=1.0, points=5.0)]*30
-        self.assertEqual(run.summary(tr)['verdict'], 'PROMOTE')
-        tr = [dict(R=1.0, points=5.0), dict(R=-1.0, points=-5.0)]*15
+        # Gross R alone can no longer promote: promotion trades must be dated
+        # on/after the evaluation amendment, span >=10 sessions, and survive
+        # the extra 1-point cost stress in session-cluster bootstrap.
+        tr = [dict(day=f'2026-12-{18+i//3:02d}', R=1.0, points=5.0,
+                   entry=100.0, stop=95.0) for i in range(30)]
+        result = run.summary(tr)
+        self.assertEqual(result['verdict'], 'PROMOTE')
+        self.assertEqual(result['promotion_eligible_n'], 30)
+        self.assertGreater(result['net_R_session_cluster_ci95'][0], 0)
+        legacy = [dict(day='2026-12-10', R=1.0, points=5.0, entry=100.0, stop=95.0)]*30
+        self.assertEqual(run.summary(legacy)['legacy_gross_verdict'], 'PROMOTE')
+        self.assertTrue(run.summary(legacy)['verdict'].startswith('COLLECTING'))
+        tr = [dict(day=f'2026-12-{18+i//3:02d}', R=1.0 if i % 2 == 0 else -1.0,
+                   points=5.0 if i % 2 == 0 else -5.0, entry=100.0, stop=95.0)
+              for i in range(30)]
         self.assertEqual(run.summary(tr)['verdict'], 'DROP')
         self.assertTrue(run.summary(tr[:4])['verdict'].startswith('COLLECTING'))
 

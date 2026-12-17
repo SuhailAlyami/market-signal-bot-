@@ -154,7 +154,7 @@ test('breakout: volume-surge break enters, hits the 1.5R target; a weak-volume b
   assert.equal(W.breakoutTrades(spyDay('2026-11-24', 40, 1.2)).length, 0);
   assert.equal(W.breakoutTrades(spyDay('2026-11-24', 40, 1.8)).length, 0);   // below the 2.0x cut
 });
-test('breakout alert is sent exactly once: only on the tick after the entry bar completes', async () => {
+test('breakout alert fails closed after 120s and labels Yahoo age/source', async () => {
   const B = spyDay('2026-11-24');
   const body = { chart: { result: [{ timestamp: B.map(b => b.t.getTime() / 1000), indicators: { quote: [{ open: B.map(b => b.o), high: B.map(b => b.h), low: B.map(b => b.l), close: B.map(b => b.c), volume: B.map(b => b.v) }] } }] } };
   const f = async () => ({ ok: true, json: async () => body });
@@ -162,6 +162,7 @@ test('breakout alert is sent exactly once: only on the tick after the entry bar 
   let sent = 0;
   for (let m = -10; m <= 30; m += 5) if (await W.breakoutAlert(new Date(entryEnd.getTime() + m * 6e4 + 6e4), f)) sent++;
   assert.equal(sent, 1);
-  const msg = await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4 * 4), f);
-  assert.ok(msg.includes('للمراقبة فقط') && msg.includes('وقف') && msg.includes('هدف'));
+  const msg = await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4), f);
+  assert.ok(msg.includes('للمراقبة فقط') && msg.includes('إلغاء مرجعي') && msg.includes('delayed/unverified') && msg.includes('60 ثانية'));
+  assert.equal(await W.breakoutAlert(new Date(entryEnd.getTime() + 6e4 * 4), f), null);
 });

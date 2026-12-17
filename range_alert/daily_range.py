@@ -181,14 +181,14 @@ def gap_direction(g):
 
 def es_move(session, now):
     """ES futures change since the previous session's close bar, from Yahoo 5m bars (about 10 min delayed).
-    Returns (fraction, bar time) or None if unavailable or stale (> 45 min old)."""
+    Returns (fraction, bar time) or None if unavailable or completed-bar age > 20 min."""
     prev = CAL.previous_session(session.isoformat())
     ref_t = CAL.session_close(prev).to_pydatetime() - timedelta(minutes=5)
     r = yahoo_chart('ES=F', 'interval=5m&range=5d&includePrePost=true', tries=2)
     bars = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
     ref = [c for t, c in bars if t <= ref_t]
     last = [(t, c) for t, c in bars if t <= now]
-    if not ref or not last or now - last[-1][0] > timedelta(minutes=45) or last[-1][0] <= ref_t:
+    if not ref or not last or not timedelta(0) <= now - (last[-1][0] + timedelta(minutes=5)) <= timedelta(minutes=20) or last[-1][0] <= ref_t:
         return None
     return last[-1][1]/ref[-1]-1, last[-1][0]
 
@@ -352,6 +352,9 @@ def build(now=None, force=False):
         return 'LATE'   # a pre-open call that arrives after the open is useless; never send it unforced
     spx_rows = closes('^GSPC', session)
     (d, spx), (dv, vix) = spx_rows[-1], last_close('^VIX', session)
+    prev_session = CAL.previous_session(session.isoformat()).date()
+    if d != prev_session or dv != prev_session:
+        raise DataUnavailable(f'stale/mismatched daily closes: SPX {d}, VIX {dv}, expected {prev_session}')
     rv = realized_vol_21(spx_rows)
     m = spx*vix/100/math.sqrt(252)
     late = now > opening
@@ -376,7 +379,7 @@ def build(now=None, force=False):
                 f"القمة: سيصل على الأقل إلى {l1['high']:,.0f} ({l1['p_high']}%)، ومحتمل {l2['high']:,.0f} ({l2['p_high']}%)",
                 f"القاع: سينزل على الأقل إلى {l1['low']:,.0f} ({l1['p_low']}%)، ومحتمل {l2['low']:,.0f} ({l2['p_low']}%)",
                 f"الافتتاح المتوقع: {c['anchor']:,.0f} (العقود الآجلة {100*mv[0]:+.2f}% منذ إغلاق أمس، "
-                f"آخر قراءة {mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض)"]
+                f"آخر شمعة Yahoo ES=F 5m متأخرة/غير موثقة {mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض، عمرها {max(0, int((now-(mv[1]+timedelta(minutes=5))).total_seconds()//60))} دقيقة)"]
     else:
         lv = call_levels(spx, m)
         c = {'method': 'base', 'anchor': spx, 'direction': 'up', 'conf': UP_RATE,
@@ -427,7 +430,7 @@ def build(now=None, force=False):
             # gamma radar is experimental: stored with the call, not shown (owner 2026-11-30)
         except Exception as e:  # noqa: BLE001  (radar is optional)
             print('GAMMA_LINE_FAILED', e, file=sys.stderr)
-    c.update(session=session.isoformat(), prev_close=spx, m=m, vix=vix, sent_utc=now.isoformat())
+    c.update(session=session.isoformat(), prev_close=spx, prev_session=prev_session.isoformat(), m=m, vix=vix, sent_utc=now.isoformat(), source='Yahoo daily/ES=F 5m delayed/unverified')
     c.pop('label', None)
     print('CALL_JSON ' + json.dumps(c, ensure_ascii=False))
     lines = head + body + [
@@ -435,7 +438,7 @@ def build(now=None, force=False):
         f"إغلاق أمس {spx:,.2f} | VIX {vix:.1f} | الافتتاح {opening.astimezone(RIYADH).strftime('%H:%M')} الرياض"
         + (" ⚠️ وصل بعد الافتتاح" if late else ""),
         *calendar_notes(session),
-        "نسب تاريخية، ليست ضمانًا ولا توصية.",
+        f"المصدر Yahoo يومي/ES=F 5m (متأخر/غير موثّق) | إغلاق الجلسة السابقة {prev_session.isoformat()}. نسب تاريخية، ليست ضمانًا ولا توصية.",
     ]
     return "\n".join(lines)
 

@@ -192,9 +192,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(outcomes), 1)
         self.assertEqual(outcomes[0]["status"], "observed")
         self.assertAlmostEqual(outcomes[0]["underlying_return_bps"], (.4 / 100.) * 10000)
+        self.assertAlmostEqual(outcomes[0]["underlying_points"], .4)
+        self.assertAlmostEqual(outcomes[0]["net_points_cost_1"], -.6)
         self.assertEqual(outcomes[0]["entry_reference_price"], 100.)
         self.assertIsNone(outcomes[0]["option_pnl"])
         self.assertFalse(outcomes[0]["execution_assumed"])
+
+    def test_false_trigger_circuit_breaker_blocks_new_setups(self):
+        item = {"symbol": "ES=F", "phase": "TRIGGER",
+                "outcome_start": NOW.isoformat()}
+        self.runtime._record_trigger_outcome_risk(item, -0.5, NOW)
+        self.assertNotIn("block_until", self.runtime.state["risk"])
+        self.runtime._record_trigger_outcome_risk(item, -0.5, NOW)
+        self.assertIn("block_until", self.runtime.state["risk"])
+        result = self.poll(NOW)
+        self.assertEqual(result["events"], [])
+        self.assertEqual(result["heartbeat"]["risk"]["false_triggers"], 2)
+        self.assertTrue(any(r.get("decision") == "RISK_BLOCKED" for r in self.records()))
 
     def test_notification_cap_only_limits_delivery_and_reservation_survives_restart(self):
         result = self.poll()

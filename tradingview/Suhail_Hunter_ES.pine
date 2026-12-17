@@ -1,6 +1,6 @@
 //@version=6
 indicator("Suhail Hunter | TradingView research", overlay=true, max_labels_count=100)
-// PYTHON_RULE_SHA256: b3b886ad24976b3f422ddede9442d9d2c9ce74ab1aa3f5f0080909faa2830a93
+// PYTHON_RULE_SHA256: 8eb4ee4c65fff6e6e5f96d696dccd5a84d72d553445ff3bc902041652373f86f
 // Rule levels are the prior20 completed bars. No option contract/quote is invented.
 const string RULE_VERSION = "hunter-rolling20-v2"
 const int WINDOW = 20
@@ -111,15 +111,16 @@ if barstate.isconfirmed
                     roundedStop = (side == 1 ? math.floor(stopLevel/tickSize) : math.ceil(stopLevel/tickSize))*tickSize
                     planStop := roundedStop
                     risk = side == 1 ? entryHigh-roundedStop : roundedStop-entryLow
-                    eligible := rvol >= MIN_RVOL and side*trend5 > 0 and side*trend15 >= 0 and side*move > 0 and risk >= tickSize and risk <= 2*atr and (side == 1 ? roundedStop < entryLow : roundedStop > entryHigh) and (side == 1 ? supportUp : supportDown)
+                    eligible := rvol >= MIN_RVOL and side*trend5 > 0 and side*trend15 >= 0 and side*move > 0 and risk >= tickSize and risk >= 2*(isSPX ? 1.0 : 0.5) and risk <= 2*atr and (side == 1 ? roundedStop < entryLow : roundedStop > entryHigh) and (side == 1 ? supportUp : supportDown)
                     anchor = side == 1 ? entryHigh : entryLow
                     target1 := anchor + side*risk
                     target2 := anchor + side*2*risk
                     eligible := eligible and target1 > 0 and target2 > 0
-                    // Rejected plan is not an active entry and adds no cooldown.
+                    // Rejected plan is not an active entry, but earns normal cooldown to prevent repeat-trigger loops.
                     if not eligible
                         phase := 0
                         confirmations := 0
+                        cooldownUntil := time_close + COOLDOWN_MINUTES*60000
         else if (na(cooldownUntil) or time_close >= cooldownUntil) and (up or down)
             side := up ? 1 : -1
             phase := 1

@@ -69,7 +69,7 @@ class SessionTests(unittest.TestCase):
             starts.append(t[0]);t[0]+=17
             return {'status':'OBSERVED' if len(starts)<3 else 'NY_CLOSED'}
         def sleep(n):t[0]+=n
-        result=run_loop('.',tick=tick,monotonic=lambda:t[0],sleep=sleep,max_hours=1)
+        result=run_loop('.',tick=tick,monotonic=lambda:t[0],sleep=sleep,max_hours=1,align_to_boundary=False)
         self.assertEqual(starts,[0.,60.,120.])
         self.assertEqual(result['status'],'NY_CLOSED')
 

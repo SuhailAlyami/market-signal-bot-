@@ -1,7 +1,7 @@
 import os
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +40,7 @@ class FirstHourTests(unittest.TestCase):
         bars = [(t0+timedelta(minutes=5*i), 7000+i, 6990-i, 6995+i) for i in range(12)]
         with mock.patch.object(F.CAL, 'is_session', return_value=True), \
              mock.patch.object(F, 'first_hour_bars', return_value=bars), \
-             mock.patch.object(F, 'last_close', side_effect=[(None, 7000.0), (None, 16.0)]):
+             mock.patch.object(F, 'last_close', side_effect=[(date(2026,11,23), 7000.0), (date(2026,11,23), 16.0)]):
             text = F.build(now=at(10, 40))
         self.assertIn('7,011', text)          # first-hour high
         self.assertIn('6,979', text)          # first-hour low

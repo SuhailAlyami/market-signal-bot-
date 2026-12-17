@@ -23,6 +23,8 @@ NY, RIYADH = ZoneInfo('America/New_York'), ZoneInfo('Asia/Riyadh')
 MIN_WIDTH_PCT = 0.412
 MIN_RISK = 1.0
 TARGET_R = 2.0
+MAX_SIGNAL_AGE = timedelta(minutes=2)
+SOURCE = 'Yahoo ^GSPC 5m (delayed/unverified)'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -51,14 +53,20 @@ def signal(B):
     opening = [b for b in B if 570 <= mins(b) < 600]
     if len(opening) < 6:
         return 'wait' if not B or mins(B[-1]) < 600 else None
+    if [mins(b) for b in opening] != list(range(570, 600, 5)):
+        return None  # opening range must be the exact consecutive grid
     hi, lo = max(b[2] for b in opening), min(b[3] for b in opening)
     if (hi-lo)/opening[0][1]*100 < MIN_WIDTH_PCT:
         return None
     run_hi, run_lo, last_bull, last_bear = float('-inf'), float('inf'), None, None
+    expected = 600
     for b in B:
         m = mins(b)
         if m < 600:
             continue
+        if m != expected:
+            return None  # a missing sweep bar can hide the deciding close
+        expected += 5
         if m > 690:
             return None
         t, o, h, l, c = b
@@ -78,14 +86,16 @@ def signal(B):
     return 'wait'
 
 
-def message(x):
+def message(x, now=None):
     rt = lambda t: t.astimezone(RIYADH).strftime('%H:%M')
+    age_text = 'غير متاح' if now is None else f"{max(0, int((now-(x['t']+timedelta(minutes=5))).total_seconds()))} ثانية"
     side = 'CALL 📈' if x['d'] > 0 else 'PUT 📉'
     return '\n'.join([
         f"🎯 مسح نطاق أول 30 دقيقة + CISD — {side}",
-        f"SPX: دخول {x['e']:,.2f} | وقف {x['stop']:,.2f} | هدف {x['tgt']:,.2f} (2R)",
+        f"SPX: إغلاق الإشارة {x['e']:,.2f} | إلغاء مرجعي {x['stop']:,.2f} | هدف مرجعي {x['tgt']:,.2f} (2R)",
         f"النطاق {x['lo']:,.2f}–{x['hi']:,.2f} | شمعة {rt(x['t'])}–{rt(x['t']+timedelta(minutes=5))} الرياض | خروج قبل الإغلاق",
-        "تجريبي: موجب في كل الفترات لكن غير مثبت إحصائيًا. حجم صغير.",
+        f"المصدر: {SOURCE} | عمر الشمعة عند الرصد: {age_text} | تحقق من سعر الوسيط قبل أي قرار.",
+        "تجريبي غير مثبت إحصائيًا؛ رصد فقط وليس أمر دخول.",
     ])
 
 
@@ -114,12 +124,14 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
         if s is None:
             print('OR30_NO_TRADE'); return 0
         if s != 'wait':
-            if now - (s['t']+timedelta(minutes=5)) > timedelta(minutes=15):
+            age = now - (s['t']+timedelta(minutes=5))
+            if not timedelta(0) <= age <= MAX_SIGNAL_AGE:
                 print('OR30_STALE_NOT_SENT', s['t'].isoformat()); return 0
-            ok = send(message(s))
+            ok = send(message(s, now))
             print('OR30_SENT' if ok else 'OR30_SEND_FAILED', json.dumps({k: (v.isoformat() if k == 't' else v) for k, v in s.items()}))
             return 1 if ok else 0
-        sleep(60)
+        from poll_schedule import seconds_until_boundary
+        sleep(seconds_until_boundary(now_fn(), 60))
 
 
 if __name__ == '__main__':

@@ -110,7 +110,7 @@ def ingest():
                 _health['primary']['status']='unverified_primary_monitor'
         plans=[];blocked=[]
         for event in result['events']:
-            plan,reason=complete_plan(event,frame)
+            plan,reason=complete_plan(event,frame,now=now)
             if plan: plans.append(plan)
             elif event.get('state')=='TRIGGER':
                 _runtime.reject_plan(event,reason)

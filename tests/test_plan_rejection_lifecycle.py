@@ -18,7 +18,7 @@ class RejectionLifecycleTests(unittest.TestCase):
             for i,t in enumerate(bars.index):events+=runtime._process_bar('ES=F',bars,i,(t+pd.Timedelta(minutes=1)).to_pydatetime())
         return bars,next(e for e in events if e['state']=='TRIGGER')
 
-    def test_rejection_releases_next_bar_but_preserves_dedupe_across_restart(self):
+    def test_rejection_cools_down_and_preserves_dedupe_across_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime=self.runtime(directory);bars,event=self.trigger(runtime)
             self.assertTrue(runtime.reject_plan(event,'risk_or_entry_invalid'))
@@ -27,15 +27,18 @@ class RejectionLifecycleTests(unittest.TestCase):
             with patch('price_action_context.observe',return_value={'status':'fixture'}):
                 self.assertEqual(restored._process_bar('ES=F',bars,2,pd.Timestamp(event['bar_end']).to_pydatetime()),[])
                 future=bars.copy();future.index+=pd.Timedelta(minutes=3)
+                self.assertEqual(restored._process_bar('ES=F',future,0,(future.index[0]+pd.Timedelta(minutes=1)).to_pydatetime()),[])
+                future=bars.copy();future.index+=pd.Timedelta(minutes=8)
                 new=restored._process_bar('ES=F',future,0,(future.index[0]+pd.Timedelta(minutes=1)).to_pydatetime())
             self.assertEqual(new[0]['state'],'SETUP')
-            self.assertNotIn('cooldown_until',restored.state['symbols']['ES=F'])
+            self.assertIn('cooldown_until',restored.state['symbols']['ES=F'])
+            self.assertEqual(restored.state['symbols']['ES=F']['plan_rejection_count'],1)
 
     def test_late_rejection_cannot_clear_newer_trigger(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime=self.runtime(directory);_,old=self.trigger(runtime)
             self.assertTrue(runtime.reject_plan(old,'rejected'))
-            _,new=self.trigger(runtime,'2026-09-02T14:05Z')
+            _,new=self.trigger(runtime,'2026-09-02T14:10Z')
             self.assertFalse(runtime.reject_plan(old,'late_response'))
             self.assertEqual(runtime.state['symbols']['ES=F']['active']['phase'],'TRIGGER')
             self.assertTrue(runtime.reject_plan(new,'rejected'))

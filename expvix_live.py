@@ -5,7 +5,7 @@ Rule (same as research/forward_shadow/rules.py expvix): SPX 5m bar closing 10:00
 previous 12 bars, with range >= 2x their mean range, while the VIX 5m bar of the same minutes moved against the break.
 Data: Yahoo ^GSPC and ^VIX 5m bars (public feed, may be delayed; bar time and age are in the message).
 Runs inside the breakout-live GitHub job loop (render_breakout.run_session), once a minute; each signal sent once,
-at most MAX_PER_DAY a day, only while its bar is fresh (<= 10 min). Stdlib only."""
+at most MAX_PER_DAY a day, only while its completed bar is <= 2 min old. Yahoo delay is unverified, so older bars fail closed. Stdlib only."""
 import json
 import os
 import urllib.request
@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo('America/New_York')
 MAX_PER_DAY = int(os.getenv('EXPVIX_MAX_PER_DAY', '3'))
+MAX_SIGNAL_AGE = timedelta(minutes=2)
+SOURCE = 'Yahoo ^GSPC/^VIX 5m (delayed/unverified)'
 
 
 def fetch_5m(symbol, now):
@@ -45,6 +47,8 @@ def signals(spx, vix):
         k = ks[i]
         if not 600 <= k <= 900:
             continue
+        if ks[i-12:i] != list(range(k-60, k, 5)):
+            continue  # previous hour must be a consecutive 5m grid
         _, o, h, l, c = spx[k]; prev = [spx[j] for j in ks[i-12:i]]
         hi = max(b[2] for b in prev); lo = min(b[3] for b in prev)
         d = 1 if c > hi else -1 if c < lo else 0
@@ -58,19 +62,19 @@ def signals(spx, vix):
 
 def message(s, now):
     x = s['t'].astimezone(NY); end = x+timedelta(minutes=35)
-    age = int((now-(s['t']+timedelta(minutes=5))).total_seconds()//60)
+    age = max(0, int((now-(s['t']+timedelta(minutes=5))).total_seconds()))
     side = 'صعود ⬆️ (فكرة CALL)' if s['side'] > 0 else 'هبوط ⬇️ (فكرة PUT)'
     return '\n'.join([
         f'⚡ إنذار انفجار EXPVIX — {side}',
-        f"SPX أغلق {s['close']:.2f} شمعة 5د {x:%H:%M} نيويورك (عمر البيانات ~{age} د، Yahoo قد يتأخر)",
+        f"SPX أغلق {s['close']:.2f} شمعة 5د {x:%H:%M} نيويورك (عمر الشمعة {age} ثانية؛ المصدر: {SOURCE})",
         f"تسارع + كسر أعلى/أدنى ساعة، وVIX عكسه ({s['vix_from']:.2f} → {s['vix_to']:.2f})",
         f"إلغاء: عودة SPX إلى {s['invalid']:.2f}  |  مدة الفكرة: حتى {end:%H:%M} نيويورك (30 دقيقة)",
-        'تجريبي غير مثبت (الحكم عند 30 إشارة في الاختبار الأمامي). لا أسعار خيارات ولا أوامر.',
+        'تجريبي غير مثبت (الحكم عند 30 إشارة في الاختبار الأمامي). رصد فقط وليس دخولًا تنفيذيًا؛ تحقق من الوسيط. لا أسعار خيارات ولا أوامر.',
     ])
 
 
 def check(now, state, send, fetch=fetch_5m):
-    """One pass: send fresh new signals (bar completed <= 10 min ago), at most MAX_PER_DAY a day."""
+    """One pass: send only signals whose completed bar is <= MAX_SIGNAL_AGE old."""
     x = now.astimezone(NY); day = x.date().isoformat()
     if not 600 <= x.hour*60+x.minute <= 15*60+10:
         return 0
@@ -78,7 +82,7 @@ def check(now, state, send, fetch=fetch_5m):
     for s in signals(fetch('^GSPC', now), fetch('^VIX', now)):
         key = 'expvix-'+s['t'].isoformat()
         age = now-(s['t']+timedelta(minutes=5))
-        if key in state.sent(day) or not timedelta(0) <= age <= timedelta(minutes=10):
+        if key in state.sent(day) or not timedelta(0) <= age <= MAX_SIGNAL_AGE:
             continue
         if sum(k.startswith('expvix-') for k in state.sent(day)) >= MAX_PER_DAY:
             break

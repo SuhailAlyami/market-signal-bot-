@@ -55,7 +55,7 @@ def recommendation(event, heartbeat, now):
                 or option['expiry']!=now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
                 or not 0<=age(option['quote_time'])<=10 or not 0<bid<=ask
                 or not all(math.isfinite(x) for x in (bid,ask,float(option['strike'])))
-                or abs(float(option['strike'])/current-1)>.01 or (ask-bid)/((ask+bid)/2)>.15):
+                or abs(float(option['strike'])/current-1)>.01 or ask-bid>.75 or (ask-bid)/((ask+bid)/2)>.10):
                 return None,'spx_option_unverified_or_stale'
             contract_text=(f"العقد المرصود: SPX {option['expiry']} {option['right']} {option['strike']}\n"
                 f"Bid: {bid} | Ask: {ask} | ConId: {option['contract_id']}\n"

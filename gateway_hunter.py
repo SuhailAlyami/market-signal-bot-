@@ -19,6 +19,7 @@ from ibapi.wrapper import EWrapper
 from ibapi.contract import Contract
 
 from hunter_runtime import HunterRuntime
+from partial_bars import QuoteBarBuilder
 
 UTC = timezone.utc
 SOURCE = 'IBKR Gateway TWS API'
@@ -64,6 +65,7 @@ class DataClient(EWrapper, EClient):
         self.last_price = None
         self.lost = False
         self.errors = []
+        self.partial_builders = {15: QuoteBarBuilder(15), 30: QuoteBarBuilder(30)}
 
     def placeOrder(self, *args, **kwargs):
         raise PermissionError('Trading is forbidden')
@@ -100,6 +102,14 @@ class DataClient(EWrapper, EClient):
             self.tick_count += 1
             if tickType == 4:
                 self.last_price = price
+                # Shadow-only provisional bars from the existing stream; no
+                # extra API requests and no canonical detector state changes.
+                provider_at = datetime.fromtimestamp(self.trade_time or self.received, UTC)
+                received_at = datetime.fromtimestamp(self.received, UTC)
+                with self.lock:
+                    for builder in self.partial_builders.values():
+                        builder.add(price, provider_at, received_at,
+                                    realtime_verified=(self.kind == 1))
 
     def tickString(self, reqId, tickType, value):
         if tickType == 45:
@@ -145,6 +155,7 @@ class DataClient(EWrapper, EClient):
                 index=pd.to_datetime(keys, unit='s', utc=True),
                 columns=['Open', 'High', 'Low', 'Close', 'Volume'])
         frame.attrs.update(source=SOURCE, live_feed_verified=True,
+                           partial_bars={str(k): v.snapshot() for k, v in self.partial_builders.items()},
                            observed_at=stamp(), market_data_type=self.kind,
                            last_trade_time=datetime.fromtimestamp(self.trade_time, UTC).isoformat(),
                            last_price=self.last_price,
@@ -280,7 +291,7 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
                 from es_signal_plan import complete_plan
                 for event in result['events']:
                     try:
-                        plan,reason = complete_plan(event,current.frame('ES'))
+                        plan,reason = complete_plan(event,current.frame('ES'),now=datetime.now(timezone.utc))
                     except RuntimeError:
                         plan,reason = None,'feed_lost_before_plan'
                     if plan: outgoing.append(plan)
@@ -290,6 +301,11 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
             deliveries = deliver(outgoing, delivery_heartbeat, directory) if github_signals else []
             for delivery in deliveries:
                 journal({'event': 'github_delivery', **delivery})
+                if delivery.get('status') == 'blocked':
+                    blocked_plan = next((plan for plan in outgoing
+                                         if plan.get('event_id') == delivery.get('event_id')), None)
+                    if blocked_plan is not None:
+                        runtime.reject_plan(blocked_plan, delivery.get('reason') or 'delivery_blocked')
             if telegram_signals:
                 try:
                     from telegram_signal_delivery import deliver as telegram_deliver,verify_once
@@ -306,6 +322,7 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
                         'tick_count': client.tick_count if client else 0,
                         'last_trade_time': client.trade_time if client else None,
                         'market_data_type': client.kind if client else None,
+                        'partial_bars': ({str(k): v.snapshot() for k, v in client.partial_builders.items()} if client else {}),
                         'heartbeat': heartbeat}
             if status != last_status:
                 journal({'status': status, 'previous': last_status})

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from hunter_runtime import HunterRuntime, SOURCE
+from poll_schedule import aligned_poll_delay, parse_poll_seconds
 
 LOG = logging.getLogger("suhail.globex")
 _STATUS = {"status": "not_started", "alerts_enabled": False, "readiness": "NOT_READY", "symbols": {}}
@@ -24,10 +25,7 @@ def get_status(now=None):
         now = now or datetime.now(timezone.utc)
         age = max(0., (now - datetime.fromisoformat(snapshot["timestamp"])).total_seconds())
         snapshot["heartbeat_age_seconds"] = age
-        try:
-            interval = max(60, int(os.getenv("HUNTER_CHECK_SECONDS", "60")))
-        except ValueError:
-            interval = 60
+        interval = parse_poll_seconds("HUNTER_CHECK_SECONDS", default=60, minimum=60)
         if age > max(180, interval * 3):
             snapshot["last_status"] = snapshot["status"]
             snapshot["status"] = "worker_stalled"
@@ -102,10 +100,10 @@ def start_worker(token=None, chat_id=None):
     global _THREAD
     if _THREAD and _THREAD.is_alive():
         return _THREAD
-    try:
-        interval = max(60, int(os.getenv("HUNTER_CHECK_SECONDS", "60")))
-    except ValueError:
-        interval = 60
+    # MCP collection is call-amplified (contract/snapshot/history per symbol),
+    # so the safe default/minimum remains 60s. Boundary alignment removes
+    # arbitrary phase delay without increasing request rate.
+    interval = parse_poll_seconds("HUNTER_CHECK_SECONDS", default=60, minimum=60)
     runtime = create_runtime()
     stop = threading.Event()
     LOG.warning("Hunter NOT READY: Telegram research observations gated by freshness; no SPX option recommendations")
@@ -113,6 +111,7 @@ def start_worker(token=None, chat_id=None):
     def loop():
         global _STATUS
         while not stop.is_set():
+            started = datetime.now(timezone.utc)
             try:
                 result = run_once(runtime)
                 send_shadow_telegram(result['events'], result['heartbeat'], token, chat_id)
@@ -121,7 +120,8 @@ def start_worker(token=None, chat_id=None):
                            "timestamp": datetime.now(timezone.utc).isoformat(),
                            "alerts_enabled": False, "readiness": "NOT_READY"}
                 LOG.warning("Hunter worker error: %s", type(exc).__name__)
-            stop.wait(interval)
+            elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+            stop.wait(aligned_poll_delay(datetime.now(timezone.utc), interval, elapsed))
 
     _THREAD = threading.Thread(target=loop, daemon=True, name="hunter-shadow")
     _THREAD.start()

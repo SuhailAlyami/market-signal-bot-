@@ -69,3 +69,12 @@ predictive advantage or certify source latency. Untouched out-of-sample event
 metrics, their uncertainty, and a forward shadow record are separate evidence.
 Until both detection quality and actual arrival timing are verified, the product
 remains **NOT READY** for actionable SPX 0DTE recommendations.
+
+
+## Local latency/fail-closed policy
+
+Yahoo intraday bars are research-only and delayed/unverified. Completed-bar
+alerts fail closed after 120 seconds, with source and age in the message.
+Boundary-aligned 60-second IBKR MCP polling reduces phase delay without
+raising request rate; it does not verify provider publication latency.
+Provisional Gateway 15s/30s sampled-last bars are shadow metadata only.

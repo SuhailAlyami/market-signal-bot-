@@ -69,7 +69,7 @@ def first_hour_bars(session):
         x = datetime.fromtimestamp(t, timezone.utc).astimezone(NY)
         if x.date() == session and dtime(9, 30) <= x.time() < dtime(10, 30) and None not in (q['high'][i], q['low'][i], q['close'][i]):
             bars.append((x, q['high'][i], q['low'][i], q['close'][i]))
-    if len(bars) < 12:
+    if len(bars) != 12 or [b[0].hour*60+b[0].minute for b in bars] != list(range(570, 630, 5)):
         raise DataUnavailable(f'first hour incomplete: {len(bars)}/12 five-minute bars')
     return bars
 
@@ -82,11 +82,12 @@ def levels(h1, l1, last, m):
             'big_tier': tier, 'big_rate': BIG_RATES[tier], 'big_pts': BIG_K*m}
 
 
-def message(session, lv, bar_time, v1d=None):
+def message(session, lv, bar_time, v1d=None, now=None):
     tier = ('منخفض', 'عادي', 'مرتفع ⚡')[lv['big_tier']]
+    age_text = 'غير متاح' if now is None else f"{max(0, int((now.astimezone(timezone.utc)-bar_time.astimezone(timezone.utc)).total_seconds()//60))} دقيقة"
     return "\n".join([
         f"⏱️ SPX بعد الساعة الأولى — {session.isoformat()}",
-        f"الساعة الأولى: أعلى {lv['h1']:,.0f} | أدنى {lv['l1']:,.0f} | الآن {lv['last']:,.0f}",
+        f"الساعة الأولى: أعلى {lv['h1']:,.0f} | أدنى {lv['l1']:,.0f} | إغلاق 10:30 {lv['last']:,.0f}",
         f"🔺 القمة: تتجاوز {lv['h1']:,.0f} ← {P_BREAK_UP}% | الحد المرجّح {lv['up'][0]:,.0f} ({COV_UP[0]}%) | الأقصى {lv['up'][1]:,.0f} ({COV_UP[1]}%)",
         f"🔻 القاع: يكسر {lv['l1']:,.0f} ← {P_BREAK_DN}% | الحد المرجّح {lv['dn'][0]:,.0f} ({COV_DN[0]}%) | الأقصى {lv['dn'][1]:,.0f} ({COV_DN[1]}%)",
         f"أحد طرفي الساعة الأولى يبقى قمة أو قاع اليوم في {P_ONE_HOLDS}% من الأيام.",
@@ -95,7 +96,7 @@ def message(session, lv, bar_time, v1d=None):
         *vix1d_line(v1d),
         "",
         f"آخر شمعة {bar_time.strftime('%H:%M')} نيويورك = {bar_time.astimezone(RIYADH).strftime('%H:%M')} الرياض | "
-        "المصدر Yahoo (قد يتأخر). نسب 2025–2026 خارج عينة التدريب، ليست ضمانًا.",
+        f"المصدر Yahoo ^GSPC 5m (متأخر/غير موثّق) | عمر آخر شمعة عند الإرسال {age_text}. نسب 2025–2026 خارج عينة التدريب، ليست ضمانًا ولا أمر دخول.",
     ])
 
 
@@ -107,16 +108,19 @@ def build(now=None):
         return None
     if ny.time() < dtime(10, 32):
         return 'EARLY'
-    if ny.time() > dtime(12, 30):
+    if ny.time() > dtime(10, 45):  # fail closed: a 10:30 snapshot is not a current intraday signal later
         return 'LATE'
     bars = first_hour_bars(session)
-    pc = last_close('^GSPC', session)[1]
-    vix = last_close('^VIX', session)[1]
+    pc_date, pc = last_close('^GSPC', session)
+    vix_date, vix = last_close('^VIX', session)
+    prev_session = CAL.previous_session(session.isoformat()).date()
+    if pc_date != prev_session or vix_date != prev_session:
+        raise DataUnavailable(f'stale/mismatched daily closes: SPX {pc_date}, VIX {vix_date}, expected {prev_session}')
     m = pc*vix/100/math.sqrt(252)
     lv = levels(max(b[1] for b in bars), min(b[2] for b in bars), bars[-1][3], m)
     lv['vix1d'] = v1d = vix1d_now(now)
     print('FIRST_HOUR_JSON ' + json.dumps({'session': session.isoformat(), **lv}))
-    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d)
+    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d, now=now)
 
 
 def score(fh, high, low, close):

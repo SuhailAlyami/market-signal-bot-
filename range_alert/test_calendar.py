@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -28,7 +28,8 @@ def at(day, hh, mm):
 
 
 def fake_closes(symbol, before, rng='3mo'):
-    return [(date(2026, 10, 1+i), 6000.0+i) for i in range(25)]
+    end = date(2026, 11, 25) if before == date(2026, 11, 27) else before - timedelta(days=1)
+    return [(end - timedelta(days=24-i), 6000.0+i) for i in range(25)]
 
 
 class CalendarTests(unittest.TestCase):

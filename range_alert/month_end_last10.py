@@ -19,7 +19,7 @@ import daily_range as D
 TARGETS = ((5, 86), (10, 57), (20, 24))
 MAX_WAIT = 300              # minutes one job may wait; a GitHub job is capped at 6 h, so longer waits are relayed
 SEND_AT = 15*60 + 48.5      # minutes after midnight NY: leaves about 10 minutes to act before the 16:00 close
-MAX_STALE = timedelta(minutes=4)
+MAX_STALE = timedelta(minutes=2)  # from completed 1m bar END; Yahoo delay is unverified
 
 
 def is_month_end(session):
@@ -46,18 +46,24 @@ def month_open(session):
 def live_price(now):
     r = D.yahoo_chart('^GSPC', 'interval=1m&range=1d')
     rows = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
-    if not rows:
-        raise D.DataUnavailable('no 1m bars')
-    t, c = rows[-1]
-    if now - t > MAX_STALE:
-        raise D.DataUnavailable(f'last 1m bar {t.isoformat()} is stale')
+    # Yahoo timestamps label bar START. Never use the still-forming bar, and
+    # measure age from bar END so a delayed feed cannot look four minutes
+    # fresher than it is.
+    completed = [(t, c) for t, c in rows if t + timedelta(minutes=1) <= now]
+    if not completed:
+        raise D.DataUnavailable('no completed 1m bars')
+    t, c = completed[-1]
+    age = now - (t + timedelta(minutes=1))
+    if not timedelta(0) <= age <= MAX_STALE:
+        raise D.DataUnavailable(f'last completed 1m bar {t.isoformat()} age {age} is stale')
     return t, c
 
 
-def message(session, first_day, m_open, t, price, direction, mtd):
+def message(session, first_day, m_open, t, price, direction, mtd, now=None):
     arrow = 'صعود 📈 (CALL)' if direction == 'up' else 'هبوط 📉 (PUT)'
     month_dir = 'نازل' if mtd < 0 else 'صاعد'
     s = 1 if direction == 'up' else -1
+    age_text = 'غير متاح' if now is None else f"{max(0, int((now-(t+timedelta(minutes=1))).total_seconds()))} ثانية"
     return "\n".join([
         f"🗓️ الإغلاق الشهري — آخر 10 دقائق ({session.isoformat()})",
         f"الشهر {month_dir} {100*mtd:+.2f}% (افتتاح {first_day.isoformat()} {m_open:,.0f} ← الآن {price:,.0f})",
@@ -67,7 +73,7 @@ def message(session, first_day, m_open, t, price, direction, mtd):
         "غالبًا يتحرك عكسك قليلًا أولًا (عادة 4–5 نقاط، وأحيانًا حتى 15) قبل أن يتجه.",
         "السجل: صحّ في 17 من 22 إغلاقًا شهريًا (2025–2026)، بمتوسط حوالي 7 نقاط. عيّنة صغيرة، ليست ضمانًا.",
         "استخدم فقط مبلغًا تتحمل خسارته كاملًا.",
-        f"المصدر: Yahoo ^GSPC دقيقة {t.astimezone(D.RIYADH).strftime('%H:%M')} الرياض.",
+        f"المصدر: Yahoo ^GSPC 1m (متأخر/غير موثّق) | شمعة {t.astimezone(D.RIYADH).strftime('%H:%M')} الرياض | عمرها عند الإرسال {age_text} | تحقق من سعر الوسيط؛ ليست أمر دخول.",
     ])
 
 
@@ -111,7 +117,7 @@ def run(now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, send=None,
     except D.DataUnavailable as e:
         print('DATA_UNAVAILABLE_NOT_SENT', e); return 0
     direction, mtd = decide(m_open, price)
-    text = message(session, first_day, m_open, t, price, direction, mtd)
+    text = message(session, first_day, m_open, t, price, direction, mtd, now=now)
     print(text)
     send(text)
     return 1
