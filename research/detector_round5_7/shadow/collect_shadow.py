@@ -29,6 +29,8 @@ import h2h6  # noqa: E402
 import h4h6  # noqa: E402
 import h4h7  # noqa: E402
 import h4h9  # noqa: E402
+import h4h10  # noqa: E402
+import h4h11  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -42,6 +44,12 @@ H4H7_SUMMARY = ROOT / 'data' / 'h4h7_summary.json'
 H4H9_SIGNALS = ROOT / 'data' / 'h4h9_signals.jsonl'
 H4H9_OUTCOMES = ROOT / 'data' / 'h4h9_outcomes.jsonl'
 H4H9_SUMMARY = ROOT / 'data' / 'h4h9_summary.json'
+H4H10_SIGNALS = ROOT / 'data' / 'h4h10_signals.jsonl'
+H4H10_OUTCOMES = ROOT / 'data' / 'h4h10_outcomes.jsonl'
+H4H10_SUMMARY = ROOT / 'data' / 'h4h10_summary.json'
+H4H11_SIGNALS = ROOT / 'data' / 'h4h11_signals.jsonl'
+H4H11_OUTCOMES = ROOT / 'data' / 'h4h11_outcomes.jsonl'
+H4H11_SUMMARY = ROOT / 'data' / 'h4h11_summary.json'
 
 NY = 'America/New_York'
 
@@ -394,6 +402,118 @@ def run_h4h9(bars, received):
                                        ensure_ascii=False))
     return signal, summary
 
+def run_h4h10(bars, received):
+    """Round-8 H10: H4+H9, earliest decision 10:30 NY; forward shadow."""
+    cfg = h4h10.load_config()
+    feats = h4h10.build_features(bars)
+    valid = feats.dropna(subset=cfg['features'])
+    valid = valid[(valid.mins >= h4h10.MIN_MINS) & (valid.mins <= 900)]
+    signal = None
+    if len(valid):
+        ts = valid.index.max()
+        scored = h4h10.score_row(valid.loc[ts], cfg)
+        age = float((received - ts).total_seconds())
+        session_date = str(valid.loc[ts, 'date'])
+        eligible = bool(session_date > h4h10.TRAIN_THROUGH and age <= 1200)
+        prior = read_jsonl(H4H10_SIGNALS)
+        spaced = all(ts >= pd.Timestamp(p['decision_ts'])
+                     + pd.Timedelta(minutes=30) for p in prior)
+        if scored and eligible and scored['selected_raw'] and spaced:
+            signal = {'signal_id': 'h4h10-' + ts.strftime('%Y%m%dT%H%M%SZ'),
+                      'decision_ts': ts.isoformat(),
+                      'session_date': session_date,
+                      'received_at': received.isoformat(),
+                      'quote_age_seconds': age,
+                      'source': 'Yahoo chart API delayed/research-only',
+                      'live': False, 'side': scored['side'],
+                      'p_timing30': scored['p_timing30'],
+                      'p_up': scored['p_up'], 'score': scored['score'],
+                      'threshold': scored['threshold'],
+                      'candidate': cfg['candidate'],
+                      'train_through': cfg['train_through'],
+                      'exit_rule': cfg['exit'], 'orders_enabled': False,
+                      'readiness': 'NOT_READY'}
+            if signal['signal_id'] not in {p['signal_id'] for p in prior}:
+                append_jsonl(H4H10_SIGNALS, signal)
+            else:
+                signal['duplicate'] = True
+    done = {o['signal_id'] for o in read_jsonl(H4H10_OUTCOMES)}
+    for s_ in read_jsonl(H4H10_SIGNALS):
+        if s_['signal_id'] in done:
+            continue
+        outcome = h4h10.adaptive_outcome(
+            bars['^GSPC'], pd.Timestamp(s_['decision_ts']), s_['side'])
+        if outcome:
+            append_jsonl(H4H10_OUTCOMES, {
+                'signal_id': s_['signal_id'],
+                'session_date': s_['session_date'], 'side': s_['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = h4h10.summarize(read_jsonl(H4H10_SIGNALS),
+                              read_jsonl(H4H10_OUTCOMES))
+    H4H10_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    H4H10_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                        ensure_ascii=False))
+    return signal, summary
+
+
+def run_h4h11(bars, received):
+    """Round-9 H11: H4+H9, 60m spacing; counts sessions after 2026-12-18."""
+    cfg = h4h11.load_config()
+    feats = h4h11.build_features(bars)
+    valid = feats.dropna(subset=cfg['features'])
+    valid = valid[(valid.mins >= 600) & (valid.mins <= 900)]
+    signal = None
+    if len(valid):
+        ts = valid.index.max()
+        scored = h4h11.score_row(valid.loc[ts], cfg)
+        age = float((received - ts).total_seconds())
+        session_date = str(valid.loc[ts, 'date'])
+        eligible = bool(session_date > h4h11.COUNT_FROM_SESSION_AFTER and age <= 1200)
+        prior = read_jsonl(H4H11_SIGNALS)
+        spaced = all(ts >= pd.Timestamp(p['decision_ts'])
+                     + pd.Timedelta(minutes=h4h11.SPACING_MINUTES) for p in prior)
+        if scored and eligible and scored['selected_raw'] and spaced:
+            signal = {'signal_id': 'h4h11-' + ts.strftime('%Y%m%dT%H%M%SZ'),
+                      'decision_ts': ts.isoformat(),
+                      'session_date': session_date,
+                      'received_at': received.isoformat(),
+                      'quote_age_seconds': age,
+                      'source': 'Yahoo chart API delayed/research-only',
+                      'live': False, 'side': scored['side'],
+                      'p_timing30': scored['p_timing30'],
+                      'p_up': scored['p_up'], 'score': scored['score'],
+                      'threshold': scored['threshold'],
+                      'candidate': cfg['candidate'],
+                      'train_through': cfg['train_through'],
+                      'exit_rule': cfg['exit'], 'orders_enabled': False,
+                      'readiness': 'NOT_READY'}
+            if signal['signal_id'] not in {p['signal_id'] for p in prior}:
+                append_jsonl(H4H11_SIGNALS, signal)
+            else:
+                signal['duplicate'] = True
+    done = {o['signal_id'] for o in read_jsonl(H4H11_OUTCOMES)}
+    for s_ in read_jsonl(H4H11_SIGNALS):
+        if s_['signal_id'] in done:
+            continue
+        outcome = h4h11.adaptive_outcome(
+            bars['^GSPC'], pd.Timestamp(s_['decision_ts']), s_['side'])
+        if outcome:
+            append_jsonl(H4H11_OUTCOMES, {
+                'signal_id': s_['signal_id'],
+                'session_date': s_['session_date'], 'side': s_['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = h4h11.summarize(read_jsonl(H4H11_SIGNALS),
+                              read_jsonl(H4H11_OUTCOMES))
+    H4H11_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    H4H11_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                        ensure_ascii=False))
+    return signal, summary
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -484,6 +604,12 @@ def main():
             h4h9_signal, h4h9_summary = run_h4h9(bars, received)
             run['h4h9_signal'] = h4h9_signal
             run['h4h9_summary'] = h4h9_summary
+            h4h10_signal, h4h10_summary = run_h4h10(bars, received)
+            run['h4h10_signal'] = h4h10_signal
+            run['h4h10_summary'] = h4h10_summary
+            h4h11_signal, h4h11_summary = run_h4h11(bars, received)
+            run['h4h11_signal'] = h4h11_signal
+            run['h4h11_summary'] = h4h11_summary
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
