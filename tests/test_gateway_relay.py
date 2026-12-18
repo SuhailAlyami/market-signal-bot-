@@ -59,7 +59,7 @@ class RelayTests(unittest.TestCase):
     def setUp(self):
         self.app=Flask(__name__);self.app.register_blueprint(relay.bp)
         self.client=self.app.test_client();self.secret='x'*40
-        relay._seen.clear()
+        relay._seen.clear();relay._diagnostics.update(attempts=0,last_attempt_at=None,last_attempt_status=None,last_http_status=None,last_success_at=None,failures={})
         self.env=patch.dict(os.environ,{'GATEWAY_RELAY_ENABLED':'true','GATEWAY_RELAY_SECRET':self.secret})
         self.env.start();self.addCleanup(self.env.stop)
         now=datetime.now(timezone.utc)
@@ -121,3 +121,28 @@ class RelayTests(unittest.TestCase):
         primary=response.json['heartbeat']['primary']
         self.assertEqual(primary['primary_symbol'],'SPX')
         self.assertNotIn('option_quotes',primary);self.assertNotIn('secret',primary)
+
+    def test_diagnostics_and_spxw_measurement_summary(self):
+        now=datetime.now(timezone.utc)
+        self.payload['primary_status']={'primary_symbol':'SPX','status':'ok','time':now.isoformat(),
+            'sampled_quotes':[
+                {'strike':7000,'right':'C','expiry':'20261218','bid':10,'ask':10.5,'received_at':now.isoformat()},
+                {'strike':7000,'right':'P','expiry':'20261218','bid':9,'ask':9.25,'received_at':now.isoformat()},
+                {'strike':7010,'right':'C','expiry':'20261218','bid':5,'ask':4,'received_at':now.isoformat()}]}
+        runtime=Mock();runtime.poll.return_value={'heartbeat':{'status':'ok','timestamp':now.isoformat()},'events':[]}
+        with patch.object(relay,'_runtime',runtime):
+            response=self.post()
+        self.assertEqual(response.status_code,200)
+        heartbeat=response.json['heartbeat']
+        self.assertEqual(heartbeat['relay_diagnostics']['last_attempt_status'],'accepted')
+        self.assertIsNotNone(heartbeat['relay_diagnostics']['last_success_at'])
+        measurement=heartbeat['primary']['spxw_measurement']
+        self.assertEqual(measurement['valid_quote_count'],2)
+        self.assertEqual(measurement['median_spread'],0.375)
+        self.assertNotIn('bid',str(measurement))
+
+    def test_failed_attempt_is_visible_in_health_diagnostics(self):
+        self.assertEqual(self.post(signature=False).status_code,401)
+        diagnostics=relay.health()['relay_diagnostics']
+        self.assertEqual(diagnostics['last_attempt_status'],'unauthorized')
+        self.assertEqual(diagnostics['failures']['unauthorized'],1)

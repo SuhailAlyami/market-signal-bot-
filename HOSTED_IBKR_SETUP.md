@@ -14,7 +14,12 @@ Configure these **service environment variables**, never repository files:
 Open `/ibkr/setup`, paste the owner setup key from Render, then follow the
 IBKR sign-in link. The form requires the same Origin, and the callback requires
 the short-lived secure HttpOnly browser cookie plus the single-use OAuth state.
-Only `mcp.read` may appear in the outbound authorization request. Broader scopes,
+Every outbound IBKR request carries an honest `SuhailHunter/1.0` User-Agent
+with the repository URL, including SDK-generated OAuth discovery,
+registration and token requests (httpx request hook). Anonymous SDK requests
+previously received HTTP 403 before sign-in; with explicit client identity,
+dynamic registration succeeded from the Muse host and reached IBKR's
+authorization page. No pre-registered client is required. Only `mcp.read` may appear in the outbound authorization request. Broader scopes,
 foreign redirect destinations, untrusted authorization hosts, missing cookies,
 replayed callbacks, and expired sessions are rejected. No market/account query
 or Telegram send occurs as a side effect of authorizing.
