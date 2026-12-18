@@ -1,6 +1,6 @@
 //@version=6
 indicator("Suhail Hunter | TradingView research", overlay=true, max_labels_count=100)
-// PYTHON_RULE_SHA256: b156a3b7cc20b2020bdf4f8995d76b7344a27f27a43764582c90c1b29b31c324
+// PYTHON_RULE_SHA256: 171e0ea7b4046817dd67c086572ac664b78241f988fd07dc6407daaa0dc5adb7
 // Rule levels are the prior20 completed bars. No option contract/quote is invented.
 const string RULE_VERSION = "hunter-rolling20-v2"
 const int WINDOW = 20

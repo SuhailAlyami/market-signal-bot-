@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 
 from ibkr_mcp import ENDPOINT
-from ibkr_mcp_client import PrivateOAuthStorage, oauth_provider
+from ibkr_mcp_client import (PrivateOAuthStorage, USER_AGENT, add_ibkr_identity_headers,
+                             ibkr_identity_request_hook, oauth_provider)
 
 
 class OAuthProtocolTests(unittest.IsolatedAsyncioTestCase):
@@ -36,6 +37,9 @@ class OAuthProtocolTests(unittest.IsolatedAsyncioTestCase):
             if url == auth + "/oauth2/register":
                 body = json.loads(request.content)
                 self.assertEqual(body["scope"], "mcp.read")
+                self.assertEqual(body["client_uri"],
+                                 "https://github.com/SuhailAlyami/market-signal-bot-")
+                self.assertEqual(body["software_id"], "suhail-hunter-market-data-reader")
                 self.assertEqual(body["token_endpoint_auth_method"], "none")
                 return httpx.Response(201, json={**body, "client_id": "test-client"})
             if url == auth + "/oauth2/token":
@@ -64,3 +68,25 @@ class OAuthProtocolTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await storage.get_tokens()).access_token, "test-access")
             self.assertEqual((await storage.get_client_info()).client_id, "test-client")
         self.assertIn(("POST", auth + "/oauth2/register"), calls)
+
+
+class IdentityHeaderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_identity_hook_marks_only_ibkr(self):
+        seen = []
+
+        def respond(request):
+            seen.append((str(request.url), request.headers.get("User-Agent")))
+            return httpx.Response(200, json={})
+
+        async with httpx.AsyncClient(
+                transport=httpx.MockTransport(respond),
+                event_hooks={"request": [ibkr_identity_request_hook]}) as client:
+            await client.get("https://api.ibkr.com/.well-known/oauth-authorization-server")
+            await client.get("https://example.com/")
+        self.assertEqual(seen[0][1], USER_AGENT)
+        self.assertNotEqual(seen[1][1], USER_AGENT)
+
+    def test_identity_headers_do_not_touch_other_hosts(self):
+        request = httpx.Request("GET", "https://example.com/")
+        add_ibkr_identity_headers(request)
+        self.assertNotIn("User-Agent", request.headers)

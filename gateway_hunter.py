@@ -305,6 +305,7 @@ def monitor(directory, seconds=0, test_alert=False, reconnect_test_after=0, gith
                         fields=('primary_symbol','support_symbol','status','blocker','time','index_data_type')
                         primary_status={k:raw_status[k] for k in fields if k in raw_status}
                         primary_status['sampled_option_count']=len(raw_status.get('sampled_options',[]))
+                        primary_status['sampled_quotes']=raw_status.get('sampled_quotes',[])
                     relay=push_frame(current.frame('ES'),current.contract,relay_config['url'],relay_config['secret'],primary_status=primary_status)
                     delivery_heartbeat=relay['heartbeat']
                     if github_signals or telegram_signals: outgoing=[*relay['events'],*relay.get('exit_events',[])]

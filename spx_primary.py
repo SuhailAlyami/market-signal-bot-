@@ -113,6 +113,36 @@ def option_candidate(client,frame,direction,now=None):
         'live_verified':True,'quote_timestamp_kind':selected.quote_time_kind}
 
 
+def sampled_option_quotes(client,now=None):
+    """Fresh repeated SPXW bid/ask observations for shadow measurement.
+
+    Receipt times are local Gateway callback times, explicitly not exchange
+    quote timestamps.  Initial snapshots (one bid/ask callback) are excluded.
+    """
+    now=now or datetime.now(UTC);result=[]
+    for req,contract in getattr(client,'options',{}).items():
+        if client.types.get(req)!=1:continue
+        items=list(client.quotes.get(req,[]))
+        bid=[q for q in items if q.get('type')==1 and 'price' in q]
+        ask=[q for q in items if q.get('type')==2 and 'price' in q]
+        bid_sizes=[q for q in items if q.get('type')==0 and 'size' in q]
+        ask_sizes=[q for q in items if q.get('type')==3 and 'size' in q]
+        if len(bid)<2 or len(ask)<2:continue
+        bid_at=datetime.fromisoformat(bid[-1]['received_at'])
+        ask_at=datetime.fromisoformat(ask[-1]['received_at'])
+        received=max(bid_at,ask_at);age=(now-received).total_seconds()
+        if not 0<=age<=10 or bid[-1]['price']<=0 or ask[-1]['price']<=bid[-1]['price']:continue
+        result.append({'contract_id':contract.conId,'trading_class':getattr(contract,'tradingClass',None),
+            'exchange':getattr(contract,'exchange',None),'expiry':contract.lastTradeDateOrContractMonth,
+            'strike':contract.strike,'right':contract.right,'bid':bid[-1]['price'],'ask':ask[-1]['price'],
+            'bid_size':bid_sizes[-1]['size'] if bid_sizes else None,
+            'ask_size':ask_sizes[-1]['size'] if ask_sizes else None,
+            'bid_received_at':bid_at.isoformat(),'ask_received_at':ask_at.isoformat(),
+            'received_at':received.isoformat(),'quote_age_seconds':age,
+            'quote_time_kind':'local_receipt_not_exchange_timestamp','market_data_type':1})
+    return result
+
+
 def connect_primary():
     client=Probe();client.options={}
     def run():
@@ -198,6 +228,7 @@ def run(directory,es_fetch,stop,github_enabled=False,telegram_enabled=False):
                 if time.monotonic()<retry:stop.wait(2);continue
                 client=connect_primary();connected_at=time.monotonic()
             report.update(index_data_type=client.types.get(201),chain_classes=[c['trading_class'] for c in client.chains],
+                          sampled_quotes=sampled_option_quotes(client,now),
                           sampled_options=[{'contract_id':c.conId,'strike':c.strike,'right':c.right,
                              'expiry':c.lastTradeDateOrContractMonth,'market_data_type':client.types.get(req),
                              'callbacks':len(client.quotes.get(req,[]))} for req,c in client.options.items()],errors=client.errors)

@@ -19,6 +19,28 @@ from urllib.parse import parse_qs, urlparse
 from ibkr_mcp import ENDPOINT, READ_TOOLS, SOURCE, collect_spx
 
 CALLBACK = "http://127.0.0.1:8765/callback"
+CLIENT_URI = "https://github.com/SuhailAlyami/market-signal-bot-"
+USER_AGENT = "SuhailHunter/1.0 (+https://github.com/SuhailAlyami/market-signal-bot-)"
+
+
+def add_ibkr_identity_headers(request):
+    """Identify this client honestly on every IBKR HTTP request.
+
+    The MCP SDK constructs OAuth discovery/registration/token requests itself;
+    httpx client-level headers do not reach those auth-flow requests.  IBKR's
+    edge returned 403 for those anonymous requests, while the same standard
+    dynamic-registration payload succeeded with this explicit identity.
+    This is not browser impersonation: the name and repository are ours.
+    """
+    if request.url.scheme == "https" and request.url.host == "api.ibkr.com":
+        request.headers["User-Agent"] = USER_AGENT
+        request.headers.setdefault("Accept", "application/json")
+    return request
+
+
+async def ibkr_identity_request_hook(request):
+    """httpx request hook; also runs for SDK-generated OAuth requests."""
+    add_ibkr_identity_headers(request)
 
 
 class AuthorizationRequired(Exception):
@@ -217,7 +239,9 @@ def oauth_provider(storage, redirect, receive, callback_url=CALLBACK):
     return OAuthClientProvider(
         server_url=ENDPOINT,
         client_metadata=ReadOnlyMetadata(
-            client_name="Suhail Hunter market-data reader", redirect_uris=[AnyUrl(callback_url)],
+            client_name="Suhail Hunter market-data reader", client_uri=AnyUrl(CLIENT_URI),
+            software_id="suhail-hunter-market-data-reader", software_version="1.0",
+            redirect_uris=[AnyUrl(callback_url)],
             grant_types=["authorization_code", "refresh_token"], response_types=["code"],
             token_endpoint_auth_method="none", scope="mcp.read"),
         storage=storage, redirect_handler=redirect, callback_handler=receive)
@@ -263,7 +287,9 @@ async def run_collection(*, authorize=False, storage=None, history_sink=None, co
 
         oauth = oauth_provider(storage, redirect, receive,
                               web_authorization.callback_url if web_authorization else CALLBACK)
-        async with httpx.AsyncClient(auth=oauth, timeout=30, follow_redirects=False) as http:
+        async with httpx.AsyncClient(auth=oauth, timeout=30, follow_redirects=False,
+                                  headers={"User-Agent": USER_AGENT},
+                                  event_hooks={"request": [ibkr_identity_request_hook]}) as http:
             async with streamable_http_client(ENDPOINT, http_client=http) as transport:
                 async with ClientSession(transport[0], transport[1]) as session:
                     await session.initialize()

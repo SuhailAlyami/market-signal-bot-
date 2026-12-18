@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import statistics
 import threading
 import time
 import urllib.request
@@ -21,6 +22,9 @@ _lock = threading.Lock()
 _runtime = None
 _seen = {}
 _health = {'status':'awaiting_gateway','source':'IBKR Gateway HTTPS relay','symbols':{}}
+_diagnostics = {'process_started_at':datetime.now(timezone.utc).isoformat(),'attempts':0,
+                'last_attempt_at':None,'last_attempt_status':None,'last_http_status':None,
+                'last_success_at':None,'failures':{}}
 # Transport receipt clocks can differ slightly. Exchange quote/bar ages retain
 # their original strict gates; this applies only to sender-owned timestamps.
 TRANSPORT_CLOCK_SKEW_SECONDS = 2
@@ -30,8 +34,39 @@ def enabled():
     return os.getenv('GATEWAY_RELAY_ENABLED','false').lower()=='true'
 
 
+def _record_attempt(status,http_status):
+    now=datetime.now(timezone.utc).isoformat()
+    _diagnostics['attempts']+=1;_diagnostics['last_attempt_at']=now
+    _diagnostics['last_attempt_status']=status;_diagnostics['last_http_status']=http_status
+    if http_status==200:_diagnostics['last_success_at']=now
+    else:_diagnostics['failures'][status]=_diagnostics['failures'].get(status,0)+1
+
+
+def _measurement_summary(primary,now):
+    quotes=primary.get('sampled_quotes') if isinstance(primary,dict) else None
+    if not isinstance(quotes,list):return None
+    spreads=[];ages=[];contracts=[]
+    for quote in quotes[:12]:
+        try:
+            bid=float(quote['bid']);ask=float(quote['ask'])
+            received=datetime.fromisoformat(quote['received_at'])
+            age=(now-received).total_seconds()
+            if bid<=0 or ask<=bid or not 0<=age<=15:continue
+            spreads.append(ask-bid);ages.append(age)
+            contracts.append({'strike':quote.get('strike'),'right':quote.get('right'),
+                              'expiry':quote.get('expiry'),'spread':round(ask-bid,4),
+                              'quote_age_seconds':round(age,3)})
+        except (KeyError,TypeError,ValueError):
+            continue
+    if not spreads:return {'valid_quote_count':0}
+    return {'valid_quote_count':len(spreads),'median_spread':round(statistics.median(spreads),4),
+            'max_spread':round(max(spreads),4),'max_quote_age_seconds':round(max(ages),3),
+            'quote_time_kind':'local_receipt_not_exchange_timestamp','contracts':contracts}
+
+
 def health():
     result=json.loads(json.dumps(_health))
+    result['relay_diagnostics']=json.loads(json.dumps(_diagnostics))
     if result.get('timestamp'):
         age=(datetime.now(timezone.utc)-datetime.fromisoformat(result['timestamp'])).total_seconds()
         result['heartbeat_age_seconds']=age
@@ -69,30 +104,31 @@ def decode_frame(payload, now):
 def ingest():
     global _runtime,_health
     secret=os.getenv('GATEWAY_RELAY_SECRET','')
-    if not enabled() or len(secret)<32: return jsonify(status='disabled'),503
+    if not enabled() or len(secret)<32:
+        _record_attempt('disabled',503);return jsonify(status='disabled'),503
     if request.content_length is None or request.content_length>98304:
-        return jsonify(status='invalid_size'),413
+        _record_attempt('invalid_size',413);return jsonify(status='invalid_size'),413
     raw=request.get_data(cache=False)
     timestamp=request.headers.get('X-Gateway-Time','');nonce=request.headers.get('X-Gateway-Nonce','')
     try:
         age=time.time()-float(timestamp)
         if not -TRANSPORT_CLOCK_SKEW_SECONDS<=age<=30 or not 16<=len(nonce)<=100: raise ValueError()
     except ValueError:
-        return jsonify(status='invalid_auth_time'),401
+        _record_attempt('invalid_auth_time',401);return jsonify(status='invalid_auth_time'),401
     if not hmac.compare_digest(signature(secret,timestamp,nonce,raw),request.headers.get('X-Gateway-Signature','')):
-        return jsonify(status='unauthorized'),401
+        _record_attempt('unauthorized',401);return jsonify(status='unauthorized'),401
     with _lock:
         now=datetime.now(timezone.utc)
         for key in list(_seen):
             if time.time()-_seen[key]>60: del _seen[key]
-        if nonce in _seen: return jsonify(status='replayed_request'),409
-        if len(_seen)>=512: return jsonify(status='too_many_requests'),429
+        if nonce in _seen: _record_attempt('replayed_request',409);return jsonify(status='replayed_request'),409
+        if len(_seen)>=512: _record_attempt('too_many_requests',429);return jsonify(status='too_many_requests'),429
         _seen[nonce]=time.time()
         try:
             payload=json.loads(raw)
             frame=decode_frame(payload,now)
         except (KeyError,ValueError,TypeError,OverflowError):
-            return jsonify(status='invalid_or_stale_feed'),422
+            _record_attempt('invalid_or_stale_feed',422);return jsonify(status='invalid_or_stale_feed'),422
         if _runtime is None:
             directory=Path(os.getenv('HUNTER_STATE_DIR','.hunter-state'))/'relay'
             _runtime=HunterRuntime(directory/'state.json',directory/'shadow.jsonl',symbols=('ES=F',))
@@ -103,6 +139,8 @@ def ingest():
             # Only operational metadata is public; no option quotes or credentials.
             allowed=('primary_symbol','support_symbol','status','blocker','time','index_data_type','sampled_option_count')
             _health['primary']={k:primary[k] for k in allowed if k in primary}
+            measurement=_measurement_summary(primary,now)
+            if measurement is not None:_health['primary']['spxw_measurement']=measurement
             try:
                 age=(now-datetime.fromisoformat(primary['time'])).total_seconds()
                 if not -TRANSPORT_CLOCK_SKEW_SECONDS<=age<=30:_health['primary']['status']='stale_primary_monitor'
@@ -117,7 +155,8 @@ def ingest():
             elif event.get('state')=='TRIGGER':
                 _runtime.reject_plan(event,reason)
                 blocked.append(reason)
-        return jsonify(heartbeat=_health,events=plans,exit_events=exit_events,blocked=blocked,orders_enabled=False)
+        _record_attempt('accepted',200)
+        return jsonify(heartbeat=health(),events=plans,exit_events=exit_events,blocked=blocked,orders_enabled=False)
 
 
 def push_frame(frame,contract,url,secret,primary_status=None):

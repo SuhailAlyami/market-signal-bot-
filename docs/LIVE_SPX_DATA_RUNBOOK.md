@@ -25,6 +25,10 @@ filesystem permissions, never in reports, logs, artifacts or source control.
   `mcp.read`, `mcp.write`, `mcp.orders.submit`; this client requests only the first.
 - Independent runtime authorization is NOT completed. Connecting IBKR inside
   ChatGPT does not copy its private OAuth session to Render or GitHub Actions.
+- On 18 December 2026, dynamic client registration from the Muse host returned
+  HTTP 201 after adding an honest Suhail Hunter User-Agent to SDK-generated
+  OAuth requests; the flow reached IBKR authorization with only `mcp.read`
+  and stopped before sign-in. No pre-registered MCP client is required.
 
 ### Authorize a separate runtime
 

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 import pandas as pd
 
-from spx_primary import supporting_frame,index_frame,option_candidate,write_status
+from spx_primary import supporting_frame,index_frame,option_candidate,sampled_option_quotes,write_status
 from hunter_runtime import validate_completed_bars
 from github_signal_delivery import recommendation
 
@@ -73,7 +73,7 @@ class SPXTests(unittest.TestCase):
 
     def test_initial_option_snapshot_is_not_verified_streaming_book(self):
         now=datetime.now(timezone.utc)
-        contract=SimpleNamespace(lastTradeDateOrContractMonth='20261022',right='C',strike=7000,conId=123)
+        contract=SimpleNamespace(lastTradeDateOrContractMonth='20261022',right='C',strike=7000,conId=123,tradingClass='SPXW',exchange='CBOE')
         client=SimpleNamespace(options={210:contract},types={210:1},quotes={210:[
             {'type':1,'price':10.,'received_at':now.isoformat()},
             {'type':2,'price':10.5,'received_at':now.isoformat()}]})
@@ -91,3 +91,18 @@ class PineSyncTests(unittest.TestCase):
         self.assertTrue(pine.startswith('//@version=6'))
         self.assertIn('barstate.isconfirmed',pine)
         self.assertIn('SPX WATCH; option contract unverified',pine)
+
+
+class SampledQuoteTests(unittest.TestCase):
+    def test_repeated_fresh_book_is_measured_with_receipt_age(self):
+        now=datetime.now(timezone.utc);t=now.isoformat()
+        contract=SimpleNamespace(lastTradeDateOrContractMonth='20261022',right='C',strike=7000,
+                                 conId=123,tradingClass='SPXW',exchange='CBOE')
+        client=SimpleNamespace(options={210:contract},types={210:1},quotes={210:[
+            {'type':1,'price':10.,'received_at':t},{'type':1,'price':10.1,'received_at':t},
+            {'type':2,'price':10.6,'received_at':t},{'type':2,'price':10.5,'received_at':t},
+            {'type':0,'size':5,'received_at':t},{'type':3,'size':7,'received_at':t}]})
+        quotes=sampled_option_quotes(client,now)
+        self.assertEqual(len(quotes),1)
+        self.assertEqual(quotes[0]['bid'],10.1);self.assertEqual(quotes[0]['ask'],10.5)
+        self.assertEqual(quotes[0]['quote_time_kind'],'local_receipt_not_exchange_timestamp')
