@@ -47,6 +47,12 @@ class HostedSetupTests(unittest.TestCase):
         self.assertEqual(self.client.post('/ibkr/setup', data={'key':'wrong'}, base_url=ORIGIN, headers={'Origin': ORIGIN}).status_code, 403)
         self.assertEqual(self.client.get('/ibkr/setup/login', base_url=ORIGIN).status_code, 403)
 
+    def test_same_origin_fetch_metadata_and_key_whitespace(self):
+        response = self.client.post(
+            '/ibkr/setup', data={'key': f'  {KEY}\n'}, base_url=ORIGIN,
+            headers={'Sec-Fetch-Site': 'same-origin'})
+        self.assertEqual(response.status_code, 303)
+
     def test_cookie_and_redirect_headers(self):
         self.begin()
         cookie = self.client.get_cookie('__Host-hunter-setup', domain='market-signal-bot-sw7t.onrender.com')

@@ -119,11 +119,20 @@ def setup():
         return 'Hosted setup is not configured.', 503
     if request.method == 'GET':
         return '<meta charset="utf-8"><h1>ربط سهيل هنتر بـ IBKR للقراءة فقط</h1><p>أدخل مفتاح إعداد الخدمة من لوحة Render. لا تدخل كلمة مرور IBKR هنا.</p><form method="post"><input type="password" name="key" required autocomplete="off"><button>بدء الربط</button></form><p>خطة Render المجانية قد تنام وتفقد جلسة الربط عند استبدال الخادم.</p>'
-    if request.headers.get('Origin') != origin:
-        return 'Forbidden', 403
-    candidate = request.form.get('key', '')
-    if len(candidate) > 512 or not hmac.compare_digest(candidate, key):
-        return 'Forbidden', 403
+    request_origin = request.headers.get('Origin', '')
+    referer = urlparse(request.headers.get('Referer', ''))
+    referer_origin = f'{referer.scheme}://{referer.netloc}' if referer.scheme and referer.netloc else ''
+    same_origin = (
+        request_origin == origin
+        or referer_origin == origin
+        or (request_origin in ('', 'null')
+            and request.headers.get('Sec-Fetch-Site') == 'same-origin')
+    )
+    if not same_origin:
+        return 'Forbidden: setup origin mismatch.', 403
+    candidate = request.form.get('key', '').strip()
+    if len(candidate) > 512 or not hmac.compare_digest(candidate, key.strip()):
+        return 'Forbidden: setup key mismatch.', 403
     with _lock:
         if _active and _active.alive():
             return 'A setup session is already active. Wait three minutes.', 409
