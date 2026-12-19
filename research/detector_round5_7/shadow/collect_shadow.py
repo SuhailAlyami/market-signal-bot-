@@ -31,6 +31,7 @@ import h4h7  # noqa: E402
 import h4h9  # noqa: E402
 import h4h10  # noqa: E402
 import h4h11  # noqa: E402
+import tiktok_ob  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -50,6 +51,9 @@ H4H10_SUMMARY = ROOT / 'data' / 'h4h10_summary.json'
 H4H11_SIGNALS = ROOT / 'data' / 'h4h11_signals.jsonl'
 H4H11_OUTCOMES = ROOT / 'data' / 'h4h11_outcomes.jsonl'
 H4H11_SUMMARY = ROOT / 'data' / 'h4h11_summary.json'
+TIKTOK_SIGNALS = ROOT / 'data' / 'tiktok_ob_signals.jsonl'
+TIKTOK_OUTCOMES = ROOT / 'data' / 'tiktok_ob_outcomes.jsonl'
+TIKTOK_SUMMARY = ROOT / 'data' / 'tiktok_ob_summary.json'
 
 NY = 'America/New_York'
 
@@ -514,6 +518,65 @@ def run_h4h11(bars, received):
     return signal, summary
 
 
+def fetch_gspc_60d():
+    """Longer ^GSPC 5m history so the frozen 1h EMA9 matches the
+    historical test; delayed/research-only, never called live."""
+    url = ('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC'
+           '?range=60d&interval=5m&includePrePost=false')
+    r = requests.get(url, timeout=30,
+                     headers={'User-Agent': 'Mozilla/5.0 (research; delayed data)'})
+    r.raise_for_status()
+    res = r.json()['chart']['result'][0]
+    q = res['indicators']['quote'][0]
+    df = pd.DataFrame({'ts': pd.to_datetime(res['timestamp'], unit='s', utc=True),
+                       'open': q['open'], 'high': q['high'],
+                       'low': q['low'], 'close': q['close']})
+    df = df.dropna().drop_duplicates('ts').set_index('ts').sort_index()
+    df.index = df.index + pd.Timedelta(minutes=5)  # bar end
+    return df
+
+
+def run_tiktok_ob(received):
+    """Frozen TikTok order-block candidate; forward sessions only, shadow.
+
+    Rules were frozen 2026-12-19 before any counted session, so scanning
+    the whole fetched history and keeping only sessions after that date
+    is forward measurement, not backfill tuning. Dedupe by signal_id.
+    """
+    spx = fetch_gspc_60d()
+    prior = read_jsonl(TIKTOK_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in tiktok_ob.detect_signals(spx):
+        if sig['session_date'] <= tiktok_ob.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(TIKTOK_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(TIKTOK_OUTCOMES)}
+    for sig in read_jsonl(TIKTOK_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = tiktok_ob.outcome(spx, sig)
+        if outcome:
+            append_jsonl(TIKTOK_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = tiktok_ob.summarize(read_jsonl(TIKTOK_SIGNALS),
+                                  read_jsonl(TIKTOK_OUTCOMES))
+    TIKTOK_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    TIKTOK_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                         ensure_ascii=False))
+    return new_signals, summary
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -610,6 +673,12 @@ def main():
             h4h11_signal, h4h11_summary = run_h4h11(bars, received)
             run['h4h11_signal'] = h4h11_signal
             run['h4h11_summary'] = h4h11_summary
+            try:
+                tiktok_new, tiktok_summary = run_tiktok_ob(received)
+                run['tiktok_ob_new_signals'] = tiktok_new
+                run['tiktok_ob_summary'] = tiktok_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['tiktok_ob_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
