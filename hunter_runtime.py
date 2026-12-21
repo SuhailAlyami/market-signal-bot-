@@ -669,10 +669,13 @@ class NotificationGate:
 def format_research_event(event):
     """Concise Arabic evidence; probability and option execution stay unavailable."""
     price = "غير متاح" if event["price"] is None else f"{event['price']:.2f}"
-    return (f"سهيل هنتر | {event['state_ar']} بحثي | {event['symbol']} | {event['direction']}\n"
-            f"الأصل: {price} | المستوى: {event['level']:.2f} | الإلغاء: {event['invalidation']:.2f}\n"
-            f"شمعة مكتملة: {event['bar_end']} | الرصد: {event['detected_at']} | السيناريو: {event.get('scenario_id')}\n"
-            f"المصدر: {event['source']} | الثقة: غير معايرة\n"
+    direction = {"UP": "صاعد 📈", "DOWN": "هابط 📉"}.get(event["direction"], event["direction"])
+    delay = event.get("detection_delay_seconds")
+    delay_text = "غير متاح" if delay is None else f"{delay:.0f} ثانية بعد نهاية الشمعة"
+    return (f"سهيل هنتر | {event['state_ar']} بحثي | {event['symbol']} | {direction}\n"
+            f"السعر: {price} | المستوى: {event['level']:.2f} | إلغاء السيناريو: {event['invalidation']:.2f}\n"
+            f"نهاية الشمعة: {event['bar_end']} | الرصد: {delay_text} | السيناريو: {event.get('scenario_id')}\n"
+            f"البيانات: {event['source']} | الدرجة: غير معايرة، ليست احتمال نجاح\n"
             "NOT READY — مراقبة الأصل فقط؛ لا أسعار عقود SPX ولا أوامر تداول.")
 
 

@@ -67,7 +67,7 @@ class GexTests(unittest.TestCase):
         self.assertIn('سالبة', line); self.assertIn('36%', line); self.assertIn('75', line)
         self.assertEqual(D.gex_line(None, 100.0), [])
         calm = D.gex_line(('2026-11-30', 3.7e9), 100.0)[0]
-        self.assertIn('يوم هادئ', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
+        self.assertIn('مرتفعة (هدوء)', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
         self.assertIn('22%', D.gex_line(('2026-11-30', 2e9), 100.0)[0])
         self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
         news = D.gex_line(('2026-12-03', 2.87e9), 100.0, 'jobs')[0]
@@ -132,10 +132,51 @@ class GapCallTests(unittest.TestCase):
             Path(t, '2026-11-17.json').write_text(json.dumps(call))
             spx = {'2026-11-16': (0, 0, 0, 7416.59), '2026-11-17': (7400, 7420, 7380, 7390)}
             text = '\n'.join(E.call_lines(t, spx, '2026-11-17'))
-        self.assertIn('الاتجاه هابط (60%): ✅', text)
+        self.assertIn('الانحياز هابط (60% تاريخيًا لإغلاق مقابل إغلاق أمس): ✅', text)
         self.assertIn('القمة ≥ 7,410 (85%): ✅ | القاع ≤ 7,388 (80%): ✅', text)
         self.assertIn('القمة ≥ 7,426 (63%): ❌ | القاع ≤ 7,372 (60%): ❌', text)
         self.assertIn('السجل (1 جلسة): الاتجاه 1/1 (القوي منه 0/0)', text)
+
+
+class MessageWordingTests(unittest.TestCase):
+    """Pre-open message wording: historical frequencies, both-sides reach, invalidation, one decision."""
+
+    def test_bias_distinguishes_open_from_previous_close(self):
+        c = D.gap_call(7301.33, 80.0, 0.0044)
+        up_o, dn_o = D.open_odds((c['anchor']-7301.33)/80.0)
+        line = D.bias_line(c, up_o, dn_o)
+        self.assertIn('إغلاق فوق الافتتاح 60% تاريخيًا', line)
+        self.assertIn('فوق إغلاق أمس 76%', line)
+        self.assertIn('أثر الفجوة', line)
+        self.assertNotIn('سيصل', line)
+
+    def test_reach_line_both_sides_can_print(self):
+        c = D.gap_call(7301.33, 80.0, 0.0044)
+        line = D.reach_line(c['levels'])
+        self.assertIn('قمة ≥', line); self.assertIn('قاع ≤', line)
+        self.assertIn('تكرار تاريخي 2020–2026', line)
+        self.assertIn('قد تتحقق القمة والقاع في الجلسة نفسها', line)
+        self.assertNotIn('على الأقل', line); self.assertNotIn('محتمل', line)
+
+    def test_invalidation_and_flat(self):
+        self.assertIn('عند/تحت إغلاق أمس 7,301', D.invalidation_line('up', 7301.33))
+        self.assertIn('عند/فوق إغلاق أمس 7,301', D.invalidation_line('down', 7301.33))
+        self.assertIn('لا انحياز أصلًا', D.invalidation_line('flat', 7301.33))
+        flat = D.bias_line({'direction': 'flat', 'label': 'محايد ↔️', 'conf': 51}, 54, 46)
+        self.assertIn('محايد', flat); self.assertIn('قريب من التخمين', flat)
+
+    def test_plan_is_one_decision_without_generic_advice(self):
+        from datetime import date
+        text = '\n'.join(D.plan_lines(None, date(2026, 12, 21)))
+        self.assertIn('لا تنبيه = لا صفقة', text)
+        self.assertIn('صفقة واحدة فقط', text)
+        self.assertNotIn('1–2%', text); self.assertNotIn('خطة اليوم', text)
+
+    def test_gex_line_names_prior_session_and_history(self):
+        line = D.gex_line(('2026-12-18', 8.5e9), 80.0)[0]
+        self.assertIn('GEX الجلسة السابقة +8.5 مليار', line)
+        self.assertIn('حدثت في 15% من الجلسات تاريخيًا (2019–2026)', line)
+        self.assertNotIn('يوم هادئ غالبًا', line)
 
 
 class YahooRetryTests(unittest.TestCase):
