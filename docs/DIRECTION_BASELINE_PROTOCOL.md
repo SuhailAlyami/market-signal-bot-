@@ -41,14 +41,21 @@ future bars, or the still-forming bar.
 
 ## Arrival logging (companion step)
 
-`mius_arrival_log.py` + `.github/workflows/mius_arrival_log.yml` log one
+`mius_arrival_log.py` logs one
 `^GSPC` arrival record per scheduled run inside the regular session:
 event/receipt timestamps, `age_ms`, session, quality
 (`RESEARCH_ONLY` fresh-unverified, `INVALID` stale/429/malformed).
 One request per run, no retry on 429, no request outside the regular
 session, no alert. This produces the age distribution, gap, and 429
 evidence that decides whether Tier 1 can support TRIGGER timing claims.
-It does not make the feed `LIVE_VERIFIED`.
+It does not make the feed `LIVE_VERIFIED`. Scheduling note: a GitHub
+Actions workflow for this logger (5-minute cron window, script-gated to
+the regular session, artifact retention) was prepared with this change
+but the GitHub integration refused to write `.github/workflows/*`
+(HTTP 403, resource not accessible by integration), so scheduled
+collection is **BLOCKED** until the owner adds that workflow file or
+grants workflow write access; the logger itself runs manually/cloud
+with one command and is fully unit-tested.
 
 ## Decision record
 
