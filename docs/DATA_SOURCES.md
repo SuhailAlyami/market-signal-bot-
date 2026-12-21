@@ -111,3 +111,27 @@ SPX source without an account:
 The real-time source Suhail already owns is his IBKR subscription.
 PR #160 (IBKR MCP client identity) still awaits his merge approval, then
 his one-time approval inside IBKR for `mcp.read` only.
+
+
+## Fast spot wiring inventory (2026-12-21)
+
+Measured in-session quote ages (one Yahoo chart request per symbol,
+2026-12-21 19:42 UTC): ^GSPC ~1s, SPY 0.7s, ES=F 601s, ^VIX 912s,
+^VIX1D 914s. Cash index/equity quotes are near-real-time; CME futures and
+volatility indexes are delayed and fail the 120s freshness gate in
+`spx_spot.py` (one request per symbol per 20s in-process cache, HTTP 429
+reported and never retried, `live_verified` always False).
+
+Wired to the fast ^GSPC spot as labelled context (source + age, omitted
+when stale/rate-limited, never an order price, signal logic unchanged):
+breakout alerts (`render_breakout.py`), EXPVIX alerts (`expvix_live.py`),
+OR30 sweep alert (`or30_sweep.py`), first-hour message
+(`range_alert/first_hour.py`). The month-end last-10-minutes decision price
+(`range_alert/month_end_last10.py`) now reads the fast spot directly and
+fails closed on a stale/rate-limited reading.
+
+Kept on delayed/research Yahoo, labelled as such: ES=F 5m pre-open gap
+(cash market closed; futures delayed ~10m), ^VIX/^VIX1D bars (~15m
+delayed), SPY/^GSPC 5m completed bars where the frozen rule needs bar
+structure/volume, all daily history, and every frozen Shadow candidate
+collector (source unchanged to preserve forward-measurement continuity).

@@ -14,6 +14,10 @@ from datetime import datetime, timedelta, timezone
 
 import daily_range as D
 
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from spx_spot import fetch_spot  # noqa: E402
+
 # How far price went in the called direction within 15:50-16:00 (max favorable excursion), 21 month-ends 2025-26
 # (research/monthend_20261128/last10_targets.py): +5 pts 86%, +10 pts 57%, +20 pts 24%. Against first: median 4.5 pts.
 TARGETS = ((5, 86), (10, 57), (20, 24))
@@ -43,27 +47,25 @@ def month_open(session):
     raise D.DataUnavailable('no session of this month in Yahoo daily data')
 
 
-def live_price(now):
-    r = D.yahoo_chart('^GSPC', 'interval=1m&range=1d')
-    rows = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
-    # Yahoo timestamps label bar START. Never use the still-forming bar, and
-    # measure age from bar END so a delayed feed cannot look four minutes
-    # fresher than it is.
-    completed = [(t, c) for t, c in rows if t + timedelta(minutes=1) <= now]
-    if not completed:
-        raise D.DataUnavailable('no completed 1m bars')
-    t, c = completed[-1]
-    age = now - (t + timedelta(minutes=1))
-    if not timedelta(0) <= age <= MAX_STALE:
-        raise D.DataUnavailable(f'last completed 1m bar {t.isoformat()} age {age} is stale')
-    return t, c
+def live_price(now, spot_fetcher=None):
+    """Decision price from the fast ^GSPC spot quote (measured ~1s old in
+    session), not a completed 1m bar. Fail closed: a stale (>120s),
+    rate-limited or malformed reading raises DataUnavailable, no retry."""
+    spot = (spot_fetcher or fetch_spot)()
+    if not spot.get('usable'):
+        raise D.DataUnavailable(f"fast spot unusable: {spot.get('status')} "
+                                f"age={spot.get('age_seconds')} http={spot.get('http_status')}")
+    t = datetime.fromtimestamp(spot['market_time'], timezone.utc)
+    if t > now + timedelta(seconds=5):
+        raise D.DataUnavailable('fast spot timestamp in the future')
+    return t, spot['price']
 
 
 def message(session, first_day, m_open, t, price, direction, mtd, now=None):
     arrow = 'صعود 📈 (CALL)' if direction == 'up' else 'هبوط 📉 (PUT)'
     month_dir = 'نازل' if mtd < 0 else 'صاعد'
     s = 1 if direction == 'up' else -1
-    age_text = 'غير متاح' if now is None else f"{max(0, int((now-(t+timedelta(minutes=1))).total_seconds()))} ثانية"
+    age_text = 'غير متاح' if now is None else f"{max(0, int((now-t).total_seconds()))} ثانية"
     return "\n".join([
         f"🗓️ الإغلاق الشهري — آخر 10 دقائق ({session.isoformat()})",
         f"الشهر {month_dir} {100*mtd:+.2f}% (افتتاح {first_day.isoformat()} {m_open:,.0f} ← الآن {price:,.0f})",
@@ -73,7 +75,7 @@ def message(session, first_day, m_open, t, price, direction, mtd, now=None):
         "غالبًا يتحرك عكسك قليلًا أولًا (عادة 4–5 نقاط، وأحيانًا حتى 15) قبل أن يتجه.",
         "السجل: صحّ في 17 من 22 إغلاقًا شهريًا (2025–2026)، بمتوسط حوالي 7 نقاط. عيّنة صغيرة، ليست ضمانًا.",
         "لا مستوى إلغاء مقاسًا في هذه الرسالة؛ لا دخول منها وحدها.",
-        f"المصدر: Yahoo ^GSPC 1m (متأخر/غير موثّق) | شمعة {t.astimezone(D.RIYADH).strftime('%H:%M')} الرياض | عمرها عند الإرسال {age_text} | تحقق من سعر الوسيط؛ ليست أمر دخول.",
+        f"المصدر: Yahoo ^GSPC spot سريع (غير موثّق) | قراءة {t.astimezone(D.RIYADH).strftime('%H:%M:%S')} الرياض | عمرها عند الإرسال {age_text} | تحقق من سعر الوسيط؛ ليست أمر دخول.",
     ])
 
 

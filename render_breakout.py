@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import expvix_live
+from spx_spot import fetch_spot, spot_line
 from operational_gate import DailyNotificationGate, _file_lock
 
 LOG = logging.getLogger('render_breakout')
@@ -121,13 +122,14 @@ def trades(B):
     return out
 
 
-def message(x, now=None):
+def message(x, now=None, spot=None):
     rt = lambda t: t.astimezone(RIYADH).strftime('%H:%M')
     age_text = 'غير متاح' if now is None else f"{max(0, int((now-(x['entry_t']+timedelta(minutes=5))).total_seconds()))} ثانية"
     return '\n'.join([
         f"👀 للمراقبة فقط — ليس توصية دخول: كسر صندوق مع حجم {'لأعلى 📈' if x['d'] > 0 else 'لأسفل 📉'}",
         f"SPY: مستوى الكسر {x['e']:.2f} | إلغاء مرجعي {x['stop']:.2f} | هدف مرجعي {x['tgt']:.2f} (1.5 × المخاطرة)",
         f"≈ SPX (تقريب ×10، ليس سعر SPX فعليًا): كسر {x['e']*10:,.0f} | إلغاء مرجعي {x['stop']*10:,.0f} | هدف مرجعي {x['tgt']*10:,.0f}",
+        *([spot_line(spot)] if spot_line(spot) else []),
         f"الحجم {x['vol_x']:.1f}× المتوسط | شمعة {rt(x['entry_t'])}–{rt(x['entry_t']+timedelta(minutes=5))} الرياض | أفق القياس ساعة، لا أمر خروج",
         f"المصدر: {SOURCE} | عمر الشمعة عند الرصد: {age_text} | تحقق من سعر الوسيط قبل أي قرار.",
         "بلا ميزة مثبتة: عند الدخول بعد إغلاق الشمعة كان المتوسط ≈ 0 في 2025–2026، والأوبشن خاسرًا. للمراقبة فقط، وليس أمر دخول.",
@@ -182,7 +184,7 @@ class State:
         return self.reserve(day, key)
 
 
-def check(now, state, send, fetch=fetch_spy_5m, gate=None):
+def check(now, state, send, fetch=fetch_spy_5m, gate=None, spot_fetcher=None):
     """One pass. Sends only bars completed within MAX_SIGNAL_AGE; older Yahoo data fails closed."""
     x = now.astimezone(NY)
     d = x.date()
@@ -191,6 +193,7 @@ def check(now, state, send, fetch=fetch_spy_5m, gate=None):
     B = [b for b in fetch(now) if b[0].astimezone(NY).date() == d]
     gate = gate or DailyNotificationGate.from_env(os.path.dirname(state.path) or '.')
     n = 0
+    spot, spot_tried = None, False
     for tr in trades(B):
         key = tr['entry_t'].isoformat()
         age = now - (tr['entry_t']+timedelta(minutes=5))
@@ -198,13 +201,19 @@ def check(now, state, send, fetch=fetch_spy_5m, gate=None):
             continue
         if len(state.sent(d.isoformat())) >= MAX_PER_DAY:
             break
+        if spot_fetcher is not None and not spot_tried:
+            spot_tried = True  # one spot request per pass, only when an alert will send; never retried on 429
+            try:
+                spot = spot_fetcher()
+            except Exception as e:  # noqa: BLE001  (context line only; stale/failed spot is omitted)
+                LOG.warning('spot check failed: %s', type(e).__name__)
         allowed, _ = gate.reserve(key='breakout-'+key, channel='telegram', state='TRIGGER',
                                   symbol='SPY', direction='UP' if tr['d'] > 0 else 'DOWN', now=now)
         if not allowed:
             continue
         if not state.reserve(d.isoformat(), key, MAX_PER_DAY):
             continue
-        if send(message(tr, now)):
+        if send(message(tr, now, spot)):
             n += 1
     return n
 
@@ -233,7 +242,7 @@ def start(token=None, chat_id=None):
     def loop():
         while True:
             try:
-                check(datetime.now(timezone.utc), state, send)
+                check(datetime.now(timezone.utc), state, send, spot_fetcher=fetch_spot)
             except Exception as e:  # noqa: BLE001  (data problems are logged only)
                 LOG.warning('breakout check failed: %s', e)
             from poll_schedule import seconds_until_boundary
@@ -295,12 +304,13 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
         if m.hour*60+m.minute > end:
             break
         try:
-            n += check(now, state, send, fetch)
+            n += check(now, state, send, fetch, spot_fetcher=fetch_spot if fetch is fetch_spy_5m else None)
         except Exception as e:  # noqa: BLE001  (data problems are logged only, never sent)
             print('CHECK_FAILED', e)
         if expvix_on:
             try:   # EXPVIX explosion alert (experimental, owner 2026-12-07), same loop and Telegram channel
-                n += expvix_live.check(now, xstate, send, expvix_fetch or expvix_live.fetch_5m)
+                n += expvix_live.check(now, xstate, send, expvix_fetch or expvix_live.fetch_5m,
+                                       spot_fetcher=fetch_spot if expvix_fetch is None else None)
             except Exception as e:  # noqa: BLE001
                 print('EXPVIX_CHECK_FAILED', e)
         from poll_schedule import seconds_until_boundary

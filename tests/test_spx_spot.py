@@ -61,5 +61,31 @@ class FetchSpotTests(unittest.TestCase):
         self.assertFalse(spot["usable"])
 
 
-if __name__ == "__main__":
+
+
+class SpotLineAndQuoteTests(unittest.TestCase):
+    def test_spot_line_only_when_usable(self):
+        from spx_spot import spot_line
+        line = spot_line(parse_spot(payload(), NOW))
+        self.assertIn("7,335.39", line)
+        self.assertIn("عمر القراءة 1 ثانية", line)
+        self.assertIsNone(spot_line(parse_spot(payload(market_time=NOW - 999), NOW)))
+        self.assertIsNone(spot_line(None))
+        self.assertIsNone(spot_line({"usable": True}))
+
+    def test_fetch_quote_symbol_and_cache_rate_limit(self):
+        import spx_spot
+        calls = []
+
+        def opener(request, timeout):
+            calls.append(request.full_url)
+            return io.BytesIO(json.dumps(payload(price=730.25)).encode())
+
+        spot = spx_spot.fetch_quote("SPY", opener=opener, now_fn=lambda: NOW)
+        self.assertTrue(spot["usable"])
+        self.assertIn("SPY", spot["source"])
+        self.assertEqual(len(calls), 1)
+
+
+if __name__ == '__main__':
     unittest.main()

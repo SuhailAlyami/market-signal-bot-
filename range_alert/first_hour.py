@@ -10,7 +10,9 @@ import sys
 from datetime import datetime, time as dtime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from daily_range import CAL, NY, RIYADH, DataUnavailable, closes, last_close, send, yahoo_chart  # noqa: E402
+from spx_spot import spot_line  # noqa: E402
 
 EXT_UP = (0.289, 0.594)     # train quantiles q70, q90 of (day high - first-hour high)/m
 EXT_DN = (0.294, 0.736)     # train quantiles q70, q90 of (first-hour low - day low)/m
@@ -82,12 +84,13 @@ def levels(h1, l1, last, m):
             'big_tier': tier, 'big_rate': BIG_RATES[tier], 'big_pts': BIG_K*m}
 
 
-def message(session, lv, bar_time, v1d=None, now=None):
+def message(session, lv, bar_time, v1d=None, now=None, spot=None):
     tier = ('منخفض', 'عادي', 'مرتفع ⚡')[lv['big_tier']]
     age_text = 'غير متاح' if now is None else f"{max(0, int((now.astimezone(timezone.utc)-bar_time.astimezone(timezone.utc)).total_seconds()//60))} دقيقة"
     return "\n".join([
         f"⏱️ SPX بعد الساعة الأولى — {session.isoformat()}",
         f"الساعة الأولى: أعلى {lv['h1']:,.0f} | أدنى {lv['l1']:,.0f} | إغلاق 10:30 {lv['last']:,.0f}",
+        *([spot_line(spot)] if spot_line(spot) else []),
         f"🔺 قمة اليوم: تتجاوز قمة الساعة الأولى {lv['h1']:,.0f} في {P_BREAK_UP}% من الجلسات تاريخيًا؛ "
         f"وتبقى ≤ {lv['up'][0]:,.0f} في {COV_UP[0]}%، و≤ {lv['up'][1]:,.0f} في {COV_UP[1]}%.",
         f"🔻 قاع اليوم: يكسر قاع الساعة الأولى {lv['l1']:,.0f} في {P_BREAK_DN}% من الجلسات تاريخيًا؛ "
@@ -102,7 +105,7 @@ def message(session, lv, bar_time, v1d=None, now=None):
     ])
 
 
-def build(now=None):
+def build(now=None, spot_fetcher=None):
     now = now or datetime.now(timezone.utc)
     ny = now.astimezone(NY)
     session = ny.date()
@@ -121,8 +124,14 @@ def build(now=None):
     m = pc*vix/100/math.sqrt(252)
     lv = levels(max(b[1] for b in bars), min(b[2] for b in bars), bars[-1][3], m)
     lv['vix1d'] = v1d = vix1d_now(now)
+    spot = None
+    if spot_fetcher is not None:  # one request; stale/429 readings are omitted, never retried
+        try:
+            spot = spot_fetcher()
+        except Exception as e:  # noqa: BLE001  (context line only)
+            print('SPOT_UNAVAILABLE', type(e).__name__, file=sys.stderr)
     print('FIRST_HOUR_JSON ' + json.dumps({'session': session.isoformat(), **lv}))
-    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d, now=now)
+    return message(session, lv, bars[-1][0] + (bars[-1][0] - bars[-2][0]), v1d, now=now, spot=spot)
 
 
 def score(fh, high, low, close):
@@ -161,8 +170,9 @@ def record_lines(fh_dir, spx, target):
 
 
 if __name__ == '__main__':
+    from spx_spot import fetch_spot
     try:
-        msg = build()
+        msg = build(spot_fetcher=fetch_spot)
     except DataUnavailable as e:
         print('DATA_UNAVAILABLE', e)   # not marked sent: the next slot retries
         sys.exit(0)
