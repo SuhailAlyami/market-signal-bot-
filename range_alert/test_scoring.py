@@ -156,6 +156,7 @@ class MessageWordingTests(unittest.TestCase):
         self.assertIn('قمة ≥', line); self.assertIn('قاع ≤', line)
         self.assertIn('تكرار تاريخي 2020–2026', line)
         self.assertIn('قد تتحقق القمة والقاع في الجلسة نفسها', line)
+        self.assertIn('تُزاح المستويات بنفس الفرق', line)
         self.assertNotIn('على الأقل', line); self.assertNotIn('محتمل', line)
 
     def test_invalidation_and_flat(self):
