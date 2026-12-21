@@ -78,3 +78,36 @@ alerts fail closed after 120 seconds, with source and age in the message.
 Boundary-aligned 60-second IBKR MCP polling reduces phase delay without
 raising request rate; it does not verify provider publication latency.
 Provisional Gateway 15s/30s sampled-last bars are shadow metadata only.
+
+## Measured 2026-12-21: Yahoo ^GSPC spot vs ES=F and free alternatives
+
+One single Yahoo chart request at 19:30 UTC during the regular session
+returned `^GSPC` `regularMarketPrice` 7335.39 with `regularMarketTime`
+**1 second** before receipt. Yahoo documents CME data (ES=F) as
+**10 minutes delayed**, which is why the pre-open message (cash market
+closed, no ^GSPC print) reads old while in-session ^GSPC reads near-live.
+This matches the 2026-12-17 session record (Yahoo ^GSPC timestamp
+3:51:31 PM EST read at 23:51 Riyadh).
+
+Caveats, unchanged: Yahoo publishes no SLA for this endpoint, its terms
+restrict automated collection, and HTTP 429 rate limits occur (observed
+2026-12-21). `spx_spot.py` therefore labels every reading with its measured
+age, rejects readings older than 120 seconds, makes one request with no
+retries, and keeps `live_verified` false. It is a timing/display check,
+never an order source, and it does not change readiness.
+
+Alternatives checked the same day, none legally integrable as a faster
+SPX source without an account:
+
+| Source | Nature / delay | Decision |
+|---|---|---|
+| Orbex SPX500 | Broker CFD price from Orbex's own server, shown "live" on its page | CFD, not the cash index; no public data API or licence for automated extraction. Exclude. |
+| Goodreturns SPX | Indian finance portal, page itself labels it "S&P 500 - (CFD)" | CFD/portal display, no API licence. Exclude. |
+| Cboe delayed quotes | ~15 min delayed; dashboard prohibits automated extraction | Slower than ^GSPC and excluded already. |
+| Nasdaq / CNBC | Delayed at least 15 min; automated extraction restricted | Exclude. |
+| Stooq | Browser proof-of-work check observed 2026-12-18 | Do not bypass. Exclude. |
+| Alpaca Basic (free account) | Real-time IEX only (SPY/QQQ proxy, ~2-3% of volume), SIP delayed 15 min, 200 req/min | Legal and fast for a proxy, but needs Suhail's own free account keys; not SPX itself. Optional future timing cross-check only. |
+
+The real-time source Suhail already owns is his IBKR subscription.
+PR #160 (IBKR MCP client identity) still awaits his merge approval, then
+his one-time approval inside IBKR for `mcp.read` only.
