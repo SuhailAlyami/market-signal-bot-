@@ -1110,7 +1110,7 @@ class EvolutionaryTradingBot:
                         f"RSI: {analysis['rsi']:.1f}\n"
                         f"FVG: {fvg_info}\n"
                         f"Order Block: {ob_info}\n"
-                        f"الثقة: {analysis['confidence']:.0%}\n\n"
+                        f"درجة غير معايرة: {analysis['confidence']:.0%} (ليست احتمال نجاح)\n\n"
                     )
             
             self.bot.reply_to(message, analysis_text, parse_mode='Markdown')
@@ -1140,7 +1140,7 @@ class EvolutionaryTradingBot:
             f"📊 RVOL: {signal['rvol']:.2f}x\n"
             f"⚡ الزخم: {signal['momentum']:.2f}%\n"
             f"📈 RSI: {signal['rsi']:.1f}\n"
-            f"💡 الثقة: {signal['confidence']:.0%}\n\n"
+            f"💡 درجة غير معايرة: {signal['confidence']:.0%} (ليست احتمال نجاح)\n\n"
             f"*الوقت:* {signal['entry_time']}"
         )
         

@@ -201,6 +201,36 @@ def gap_call(pc, m, move):
             'range': [pc-m, pc+m]}
 
 
+def bias_line(c, up_o, dn_o):
+    """Bias from the gap bucket. Percentages are historical frequencies (2020-2026 test sessions),
+    not calibrated probabilities for today: tradable = close vs OPEN, conf = close vs PREVIOUS close."""
+    if c['direction'] == 'flat':
+        return (f"الانحياز: محايد ↔️ — تاريخيًا إغلاق فوق الافتتاح {up_o}% / تحته {dn_o}% "
+                f"(فجوة صغيرة، قريب من التخمين)")
+    tradable = up_o if c['direction'] == 'up' else dn_o
+    side = 'فوق' if c['direction'] == 'up' else 'تحت'
+    return (f"الانحياز: {c['label']} — إغلاق {side} الافتتاح {tradable}% تاريخيًا؛ "
+            f"و{side} إغلاق أمس {c['conf']}% (أثر الفجوة أساسًا، لا ميزة شراء من الافتتاح)")
+
+
+def reach_line(levels):
+    """High/low reach levels from the expected open. Both sides can print in the same session."""
+    l1, l2 = levels
+    return (f"النطاق من الافتتاح المتوقع (تكرار تاريخي 2020–2026): "
+            f"قمة ≥ {l1['high']:,.0f} في {l1['p_high']}% من الجلسات، و≥ {l2['high']:,.0f} في {l2['p_high']}% | "
+            f"قاع ≤ {l1['low']:,.0f} في {l1['p_low']}%، و≤ {l2['low']:,.0f} في {l2['p_low']}% "
+            f"— قد تتحقق القمة والقاع في الجلسة نفسها، فليستا بديلين.")
+
+
+def invalidation_line(direction, pc):
+    """The bias rests on the overnight gap sign; an actual open back through the previous close voids it."""
+    if direction == 'up':
+        return f"إلغاء الانحياز: افتتاح فعلي عند/تحت إغلاق أمس {pc:,.0f} يلغي قراءة الفجوة الصاعدة."
+    if direction == 'down':
+        return f"إلغاء الانحياز: افتتاح فعلي عند/فوق إغلاق أمس {pc:,.0f} يلغي قراءة الفجوة الهابطة."
+    return "إلغاء الانحياز: لا انحياز أصلًا؛ القرار للتنبيه فقط."
+
+
 # Dealer gamma (SqueezeMetrics daily GEX, prior session). research/gex_20261201: terciles fixed on 2011-2018, explosion-day
 # rates (|C-O| >= 0.75 m) on untouched 2019-2026. Adds to VIX: walk-forward AUC 0.591 -> 0.650.
 GEX_URL = 'https://squeezemetrics.com/monitor/static/DIX.csv'
@@ -265,15 +295,15 @@ def gex_line(gx, m, news=None):
     if not gx:
         return []
     key, label, rate = gex_tier(gx[1])
-    head = f"🧲 غاما صنّاع السوق (GEX أمس {gx[1]/1e9:+.1f} مليار): {label} — "
-    big = f"حركة قوية (≥ {0.75*m:.0f} نقطة من الافتتاح)"
+    head = f"🧲 GEX الجلسة السابقة {gx[1]/1e9:+.1f} مليار ({label}): "
+    big = f"حركة إغلاق–افتتاح ≥ {0.75*m:.0f} نقطة"
     if key == 'high' and news:
-        return [head + f"{big} في {rate}% فقط من مثل هذه الأيام العادية، لكن اليوم يوم أخبار (انظر أدناه)."]
+        return [head + f"{big} حدثت في {rate}% من الجلسات العادية تاريخيًا (2019–2026)، لكن اليوم يوم أخبار؛ لا تعتبره هادئًا."]
     if key == 'high':
-        return [head + f"يوم هادئ غالبًا: {big} في {rate}% فقط من مثل هذه الأيام (مقابل 34–36% عند الغاما المنخفضة)."]
+        return [head + f"{big} حدثت في {rate}% من الجلسات تاريخيًا (2019–2026)، مقابل 34–36% عند GEX المنخفضة."]
     if key == 'mid':
-        return [head + f"{big} في {rate}% من مثل هذه الأيام (15% عند الغاما المرتفعة، 34–36% عند المنخفضة)."]
-    return [head + f"توقّع حركة كبيرة: {big} في {rate}% من مثل هذه الأيام مقابل 15% عند الغاما المرتفعة."]
+        return [head + f"{big} حدثت في {rate}% من الجلسات تاريخيًا (2019–2026)؛ 15% عند GEX المرتفعة و34–36% عند المنخفضة."]
+    return [head + f"{big} حدثت في {rate}% من الجلسات تاريخيًا (2019–2026)، مقابل 15% عند GEX المرتفعة."]
 
 
 def explosion_risk(session, anchor):
@@ -329,10 +359,9 @@ def plan_lines(ex, session, gex_low=False):
     first live breakout alert with its stop: one trade a day."""
     high = (bool(ex) and ex.get('tier') != 'normal') or gex_low
     size = 'نصف المعتاد (اليوم أعنف من العادة)' if high else 'المعتاد'
-    out = ["", "🧭 خطة اليوم:",
-           f"• الحجم: {size}، ولا تخاطر بأكثر من 1–2% من الحساب في الصفقة.",
-           "• صفقة واحدة فقط اليوم: أول تنبيه اختراق، بالوقف والهدف المكتوبين فيه دون تحريك.",
-           "• إذا لم يأتِ تنبيه: لا صفقة اليوم."]
+    out = ["", "🧭 القرار:",
+           f"• الحجم: {size}. صفقة واحدة فقط: أول تنبيه اختراق، بوقفه وهدفه دون تحريك.",
+           "• لا تنبيه = لا صفقة."]
     if CAL.previous_session(session.isoformat()).month != session.month:
         out.append("• أول جلسة في الشهر: صعدت في ~60% من الحالات تاريخيًا مقابل ~54% عادةً (ميزة صغيرة).")
     return out
@@ -366,29 +395,25 @@ def build(now=None, force=False):
     head = [f"📊 SPX اليوم — {session.isoformat()}"]
     if mv:
         c = gap_call(spx, m, mv[0])
-        l1, l2 = c['levels']
         up_o, dn_o = open_odds((c['anchor']-spx)/m)
-        if c['direction'] == 'flat':
-            dir_line = f"الاتجاه: {c['label']} — من الافتتاح: صعود {up_o}% | هبوط {dn_o}%"
-        else:
-            tradable = up_o if c['direction'] == 'up' else dn_o
-            below = 'فوق' if c['direction'] == 'up' else 'تحت'
-            dir_line = (f"الاتجاه: {c['label']} — {tradable}% من سعر الافتتاح"
-                        f" (و{c['conf']}% أن يغلق {below} إغلاق أمس، وهذا تصنعه الفجوة غالبًا)")
-        body = [dir_line,
-                f"القمة: سيصل على الأقل إلى {l1['high']:,.0f} ({l1['p_high']}%)، ومحتمل {l2['high']:,.0f} ({l2['p_high']}%)",
-                f"القاع: سينزل على الأقل إلى {l1['low']:,.0f} ({l1['p_low']}%)، ومحتمل {l2['low']:,.0f} ({l2['p_low']}%)",
-                f"الافتتاح المتوقع: {c['anchor']:,.0f} (العقود الآجلة {100*mv[0]:+.2f}% منذ إغلاق أمس، "
-                f"آخر شمعة Yahoo ES=F 5m متأخرة/غير موثقة {mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض، عمرها {max(0, int((now-(mv[1]+timedelta(minutes=5))).total_seconds()//60))} دقيقة)"]
+        body = [bias_line(c, up_o, dn_o),
+                f"الافتتاح المتوقع: {c['anchor']:,.0f} (ES {100*mv[0]:+.2f}% منذ إغلاق أمس)",
+                reach_line(c['levels']),
+                invalidation_line(c['direction'], spx)]
+        source_line = (f"البيانات: Yahoo يومي وES=F 5m متأخر/غير موثق (آخر شمعة "
+                       f"{mv[1].astimezone(RIYADH).strftime('%H:%M')} الرياض، عمرها "
+                       f"{max(0, int((now-(mv[1]+timedelta(minutes=5))).total_seconds()//60))} دقيقة)")
     else:
         lv = call_levels(spx, m)
         c = {'method': 'base', 'anchor': spx, 'direction': 'up', 'conf': UP_RATE,
              'levels': [{'k': None, 'high': lv['high'], 'low': lv['low'], 'p_high': HIT_HIGH, 'p_low': HIT_LOW}],
              'range': [lv['min_low'], lv['max_high']]}
-        body = [f"الاتجاه: صاعد 📈 (يصيب {UP_RATE}% من الأيام) — العقود الآجلة غير متاحة الآن",
-                f"القمة: سيصل على الأقل إلى {lv['high']:,.0f} ({HIT_HIGH}%)",
-                f"القاع: سينزل على الأقل إلى {lv['low']:,.0f} ({HIT_LOW}%)",
-                f"أقصى مدى مرجّح: {lv['min_low']:,.0f} – {lv['max_high']:,.0f} ({RANGE_RATE}%)"]
+        body = [f"الانحياز الأساسي: صاعد 📈 تاريخيًا {UP_RATE}% إغلاق فوق أمس (معدل أساس، لا إشارة) — العقود الآجلة غير متاحة",
+                f"النطاق من إغلاق أمس (تكرار تاريخي): قمة ≥ {lv['high']:,.0f} في {HIT_HIGH}% من الجلسات | "
+                f"قاع ≤ {lv['low']:,.0f} في {HIT_LOW}% — قد يتحققان في الجلسة نفسها، فليستا بديلين.",
+                f"بقاء القمة والقاع داخل {lv['min_low']:,.0f}–{lv['max_high']:,.0f}: {RANGE_RATE}% تاريخيًا",
+                "إلغاء الانحياز: لا انحياز قابل للتنفيذ دون عقود آجلة؛ القرار للتنبيه فقط."]
+        source_line = "البيانات: Yahoo يومي متأخر/غير موثق، والعقود الآجلة غير متاحة"
     c['trade'] = trade_plan(spx, m)
     gate = None
     try:   # automatic proof gate on live sessions (promotion.py); the message works without it
@@ -438,7 +463,8 @@ def build(now=None, force=False):
         f"إغلاق أمس {spx:,.2f} | VIX {vix:.1f} | الافتتاح {opening.astimezone(RIYADH).strftime('%H:%M')} الرياض"
         + (" ⚠️ وصل بعد الافتتاح" if late else ""),
         *calendar_notes(session),
-        f"المصدر Yahoo يومي/ES=F 5m (متأخر/غير موثّق) | إغلاق الجلسة السابقة {prev_session.isoformat()}. نسب تاريخية، ليست ضمانًا ولا توصية.",
+        source_line + ("؛ GEX للجلسة السابقة من SqueezeMetrics" if gx else "")
+        + f" | إغلاق الجلسة السابقة {prev_session.isoformat()}. النسب تكرارات تاريخية، لا احتمالات معايرة لليوم ولا توصية.",
     ]
     return "\n".join(lines)
 

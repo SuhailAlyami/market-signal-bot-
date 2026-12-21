@@ -19,7 +19,8 @@ class DeliveryTests(unittest.TestCase):
     def test_complete_es_message(self):
         message,reason=recommendation(self.event,self.heartbeat,self.now)
         self.assertIsNone(reason); self.assertIn('ES',message['title'])
-        for field in ('وقف الخسارة','الأهداف','منطقة الدخول','مصدر البيانات'): self.assertIn(field,message['body'])
+        for field in ('إلغاء/وقف الخسارة','الهدف 1','الهدف 2','منطقة الدخول','البيانات','صاعد','الرياض','عمر الشمعة'): self.assertIn(field,message['body'])
+        self.assertNotIn('[100, 101]',message['body'])
 
     def test_incomplete_experimental_stale_future_and_wrong_levels_rejected(self):
         for change in [dict(signal_status='INCOMPLETE'),dict(targets=[]),dict(stop_loss=200),dict(symbol='SPX'),

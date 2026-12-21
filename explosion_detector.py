@@ -102,15 +102,18 @@ def fetch_and_assess(symbol: str, now: datetime | None = None) -> dict | None:
 
 def format_alert(item: dict) -> str:
     trend = "صعود محتمل" if item["direction"] == "BULLISH" else "هبوط محتمل"
+    cancel = (f"إلغاء السيناريو: عودة السعر تحت {item['breakout']:.2f}"
+              if item["direction"] == "BULLISH" else
+              f"إلغاء السيناريو: عودة السعر فوق {item['breakout']:.2f}")
     return (
         f"🔎 Suhail Hunter — WATCH: {trend}\n"
         f"الأصل: {item['symbol']} | السعر: {item['price']:.2f}\n"
         f"القوة الفنية: {item['score']}/100 (ليست احتمال نجاح)\n"
         f"الحجم النسبي RVOL: {item['rvol']:.2f}x | الزخم: {item['momentum_pct']:+.2f}%\n"
         f"مستوى الاختراق/الكسر: {item['breakout']:.2f}\n"
-        f"إلغاء السيناريو عند العودة عبر المستوى المذكور\n"
-        f"شمعة مكتملة: {item['bar_time']}\n"
-        f"المصدر: {item['provider']}\n"
+        f"{cancel}\n"
+        f"نهاية الشمعة المكتملة: {item['bar_time']}\n"
+        f"البيانات: {item['provider']} (تحقق من عمرها وسعر الوسيط قبل أي قرار)\n"
         f"رصد فني فقط؛ ليست توصية عقد 0DTE أو أمر تداول."
     )
 

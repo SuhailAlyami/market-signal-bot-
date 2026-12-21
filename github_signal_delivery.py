@@ -74,12 +74,14 @@ def recommendation(event, heartbeat, now):
         identity='|'.join((symbol,direction,event['bar_end'],event.get('rule_version','v1')))
         key = hashlib.sha256(identity.encode()).hexdigest()[:24]
         return {'key':key,'title':f"[Suhail {symbol} {key}] {'UP' if direction=='UP' else 'DOWN'}",
-            'body': ('رصد تجريبي بقواعد محددة؛ الأداء خارج العينة غير مثبت.\n' +
+            'body': ('تنبيه اختراق مؤكد بقواعد محددة؛ الأداء خارج العينة غير مثبت.\n' +
                 ('الأصل: SPX | تأكيد مساعد من ES، دون تحويل أسعاره\n' if symbol=='SPX' else 'الأصل: ES (عقد مستقبلي؛ ليست توصية على خيارات SPX)\n') +
-                f"الاتجاه: {direction}\nسبب الإشارة: {event['reason']}\n"
-                f"منطقة الدخول: {zone}\nوقف الخسارة: {stop}\nالأهداف: {targets}\n"
-                f"وقت الإشارة UTC: {event['detected_at']}\nالشمعة UTC: {event['bar_end']}\n"
-                f"مصدر البيانات: {metadata['source']} — REALTIME\n" +
+                f"الاتجاه: {'صاعد 📈' if direction=='UP' else 'هابط 📉'} | السعر عند الرصد: {current:,.2f}\nسبب الإشارة: {event['reason']}\n"
+                f"منطقة الدخول: {zone[0]:,.2f}–{zone[1]:,.2f}\nإلغاء/وقف الخسارة: {stop:,.2f}\n"
+                f"الهدف 1: {targets[0]:,.2f} | الهدف 2: {targets[1]:,.2f}\n"
+                f"وقت الرصد: {datetime.fromisoformat(event['detected_at']).astimezone(ZoneInfo('Asia/Riyadh')).strftime('%H:%M:%S')} الرياض "
+                f"(عمر الشمعة {age(event['bar_end']):.0f} ثانية)\n"
+                f"البيانات: {metadata['source']} — لحظية موثقة، آخر صفقة قبل {age(metadata['last_trade_time']):.0f} ثانية\n" +
                 contract_text+'تنبيه فقط؛ لا تنفيذ صفقات.\n'
                 f"<!-- suhail-event:{key} -->")}, None
     except (KeyError, TypeError, ValueError, OverflowError):
@@ -101,11 +103,14 @@ def exit_message(event, heartbeat, now):
         key = hashlib.sha256(identity.encode()).hexdigest()[:24]
         price = event.get('price')
         price_text = 'غير متاح (لا سعر مختلق)' if price is None else str(price)
-        body = (f"خروج/إلغاء مرتبط بالسيناريو {event['scenario_id']}\n"
-                f"الأصل: {symbol} | الاتجاه: {event.get('direction')}\n"
-                f"الحالة: {event['state']} | السبب: {event.get('reason')}\n"
+        state_ar = 'خروج' if event['state'] == 'EXIT' else 'إلغاء'
+        dir_ar = {'UP': 'صاعد 📈', 'DOWN': 'هابط 📉'}.get(event.get('direction'), event.get('direction'))
+        body = (f"{state_ar} مرتبط بالسيناريو {event['scenario_id']}\n"
+                f"الأصل: {symbol} | الاتجاه: {dir_ar}\n"
+                f"السبب: {event.get('reason')}\n"
                 f"السعر المرجعي: {price_text} | مستوى الإلغاء: {event.get('invalidation')}\n"
-                f"وقت الرصد UTC: {event['detected_at']}\n"
+                f"وقت الرصد: {detected.astimezone(ZoneInfo('Asia/Riyadh')).strftime('%H:%M:%S')} الرياض "
+                f"(قبل {(now-detected).total_seconds():.0f} ثانية)\n"
                 "تنبيه خروج فقط؛ لا تنفيذ صفقات تلقائي.\n"
                 f"<!-- suhail-exit:{key} -->")
         return {'key': key, 'title': f"[Suhail {symbol} EXIT {key}] {event['state']}",

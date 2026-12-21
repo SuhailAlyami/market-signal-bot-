@@ -25,8 +25,10 @@ class FirstHourTests(unittest.TestCase):
     def test_message_has_levels_odds_and_source(self):
         lv = F.levels(7050, 6990, 7020, 100)
         text = F.message(at(10, 30).astimezone(NY).date(), lv, at(10, 30).astimezone(NY))
-        for s in ('7,050', '6,990', '7,079', '75%', '95%', 'مرتفع', '29%', 'Yahoo', '10:30'):
+        for s in ('7,050', '6,990', '7,079', '75%', '95%', 'مرتفع', '29%', 'Yahoo', '10:30',
+                  'تبقى ≤', 'يبقى ≥', 'قد تُكسر القمة والقاع معًا', 'تاريخيًا'):
             self.assertIn(s, text)
+        self.assertNotIn('الحد المرجّح', text); self.assertNotIn('الأقصى', text)
 
     def test_window_and_holiday(self):
         with mock.patch.object(F.CAL, 'is_session', return_value=False):
@@ -76,7 +78,7 @@ class Vix1dTests(unittest.TestCase):
         self.assertIn('هادئ', F.vix1d_line(8.0)[0])
         self.assertIn('متوسط', F.vix1d_line(10.0)[0])
         hi = F.vix1d_line(20.0)[0]
-        self.assertIn('انفجار محتمل', hi); self.assertIn('62%', hi); self.assertIn('34%', hi)
+        self.assertIn('مرتفع', hi); self.assertIn('تاريخيًا (2026)', hi); self.assertIn('62%', hi); self.assertIn('34%', hi)
 
     def test_vix1d_now_rejects_stale_previous_session_and_failures(self):
         from datetime import datetime, timezone

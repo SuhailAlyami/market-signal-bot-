@@ -118,7 +118,7 @@ def call_lines(calls_dir, spx, target):
     pc = c['prev_close']
     lines = [f"📈 نتيجة SPX — {target}",
              f"الأعلى {h:,.0f} | الأدنى {l:,.0f} | الإغلاق {close:,.0f} ({close-pc:+,.0f} عن أمس)",
-             f"الاتجاه {AR[s['dir']]} ({s['conf']}%): " + ('— بلا حكم' if s['dir_ok'] is None else ok(s['dir_ok']))]
+             f"الانحياز {AR[s['dir']]} ({s['conf']}% تاريخيًا لإغلاق مقابل إغلاق أمس): " + ('— بلا حكم' if s['dir_ok'] is None else ok(s['dir_ok']))]
     for x in s['levels']:
         lines.append(f"القمة ≥ {x['high']:,.0f} ({x['p_high']}%): {ok(x['hit_high'])} | "
                      f"القاع ≤ {x['low']:,.0f} ({x['p_low']}%): {ok(x['hit_low'])}")
@@ -216,7 +216,7 @@ def build(now=None, force=False):
         lines += ["", P.record_line(g), f"حالة صفقة الفجوة: {st_ar[g['trade']['status']]}"]
     except Exception as ex:  # noqa: BLE001  (the gate must never block the evaluation)
         print('GATE_FAILED', ex, file=sys.stderr)
-    lines.append("المصدر: Yahoo يومي (متأخر).")
+    lines.append(f"البيانات: Yahoo يومي متأخر/غير موثق، جلسة {target}. النسب تكرارات تاريخية.")
     return "\n".join(lines)
 
 
