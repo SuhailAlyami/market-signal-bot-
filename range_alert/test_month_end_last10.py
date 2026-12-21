@@ -69,5 +69,25 @@ class MonthEndTests(unittest.TestCase):
                                get_open=lambda s: (date(2026, 11, 2), 7580.0), get_price=stale), 0)
 
 
+
+class FastSpotPriceTests(unittest.TestCase):
+    def test_live_price_uses_fast_spot_and_fails_closed_on_stale(self):
+        import month_end_last10 as M
+        from daily_range import DataUnavailable
+        now = datetime(2026, 11, 30, 20, 48, 30, tzinfo=timezone.utc)
+        fresh = lambda: {"usable": True, "price": 7300.5,
+                         "market_time": now.timestamp() - 1, "age_seconds": 1.0,
+                         "status": "FRESH_UNVERIFIED"}
+        t, price = M.live_price(now, spot_fetcher=fresh)
+        self.assertEqual(price, 7300.5)
+        self.assertEqual((now - t).total_seconds(), 1)
+        stale = lambda: {"usable": False, "status": "STALE_REJECTED", "age_seconds": 912.0}
+        with self.assertRaises(DataUnavailable):
+            M.live_price(now, spot_fetcher=stale)
+        limited = lambda: {"usable": False, "status": "PROVIDER_ERROR", "http_status": 429}
+        with self.assertRaises(DataUnavailable):
+            M.live_price(now, spot_fetcher=limited)
+
+
 if __name__ == '__main__':
     unittest.main()

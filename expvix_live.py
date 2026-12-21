@@ -12,6 +12,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from operational_gate import DailyNotificationGate
+from spx_spot import spot_line
 
 NY = ZoneInfo('America/New_York')
 MAX_PER_DAY = int(os.getenv('EXPVIX_MAX_PER_DAY', '3'))
@@ -61,26 +62,28 @@ def signals(spx, vix):
     return out
 
 
-def message(s, now):
+def message(s, now, spot=None):
     x = s['t'].astimezone(NY); end = x+timedelta(minutes=35)
     age = max(0, int((now-(s['t']+timedelta(minutes=5))).total_seconds()))
     side = 'صعود ⬆️ (فكرة CALL)' if s['side'] > 0 else 'هبوط ⬇️ (فكرة PUT)'
     return '\n'.join([
         f'⚡ إنذار انفجار EXPVIX — {side}',
         f"SPX أغلق {s['close']:.2f} شمعة 5د {x:%H:%M} نيويورك (عمر الشمعة {age} ثانية؛ المصدر: {SOURCE})",
+        *([spot_line(spot)] if spot_line(spot) else []),
         f"تسارع + كسر أعلى/أدنى ساعة، وVIX عكسه ({s['vix_from']:.2f} → {s['vix_to']:.2f})",
         f"إلغاء: عودة SPX إلى {s['invalid']:.2f}  |  مدة الفكرة: حتى {end:%H:%M} نيويورك (30 دقيقة)",
         'تجريبي غير مثبت (الحكم عند 30 إشارة في الاختبار الأمامي). رصد فقط وليس دخولًا تنفيذيًا؛ تحقق من الوسيط. لا أسعار خيارات ولا أوامر.',
     ])
 
 
-def check(now, state, send, fetch=fetch_5m, gate=None):
+def check(now, state, send, fetch=fetch_5m, gate=None, spot_fetcher=None):
     """One pass: send only signals whose completed bar is <= MAX_SIGNAL_AGE old."""
     x = now.astimezone(NY); day = x.date().isoformat()
     if not 600 <= x.hour*60+x.minute <= 15*60+10:
         return 0
     gate = gate or DailyNotificationGate.from_env(os.path.dirname(state.path) or '.')
     n = 0
+    spot, spot_tried = None, False
     for s in signals(fetch('^GSPC', now), fetch('^VIX', now)):
         key = 'expvix-'+s['t'].isoformat()
         age = now-(s['t']+timedelta(minutes=5))
@@ -88,6 +91,12 @@ def check(now, state, send, fetch=fetch_5m, gate=None):
             continue
         if sum(k.startswith('expvix-') for k in state.sent(day)) >= MAX_PER_DAY:
             break
+        if spot_fetcher is not None and not spot_tried:
+            spot_tried = True  # one spot request per pass, only when an alert will send; never retried on 429
+            try:
+                spot = spot_fetcher()
+            except Exception:  # noqa: BLE001  (context line only; stale/failed spot is omitted)
+                spot = None
         allowed, _ = gate.reserve(key=key, channel='telegram', state='TRIGGER',
                                   symbol='SPX', direction='UP' if s['side'] > 0 else 'DOWN', now=now)
         if not allowed:
@@ -96,6 +105,6 @@ def check(now, state, send, fetch=fetch_5m, gate=None):
         # must not be resent by the next minute's loop.
         if not state.reserve(day, key):
             continue
-        if send(message(s, now)):
+        if send(message(s, now, spot)):
             n += 1
     return n

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import urllib.parse
 import math
 import time
 from urllib.error import HTTPError, URLError
@@ -28,9 +29,9 @@ MAX_AGE_SECONDS = 120
 MAX_FUTURE_SECONDS = 5
 
 
-def parse_spot(payload, received_at):
+def parse_spot(payload, received_at, source=SOURCE):
     """Return a freshness-labelled spot dict; usable only when fresh."""
-    base = {"source": SOURCE, "live_verified": False,
+    base = {"source": source, "live_verified": False,
             "suitable_for_order": False, "usable": False}
     try:
         meta = payload["chart"]["result"][0]["meta"]
@@ -50,22 +51,47 @@ def parse_spot(payload, received_at):
     return {**result, "status": "FRESH_UNVERIFIED", "usable": True}
 
 
-def fetch_spot(*, timeout=10, opener=urlopen, now_fn=time.time):
-    """One request only. HTTP 429 is reported, never retried here."""
-    request = Request(URL, headers={"User-Agent": "SuhailHunter-Research/1.0",
+_CACHE = {}
+CACHE_TTL_SECONDS = 20  # in-process rate limit: at most one request per symbol per TTL
+
+
+def fetch_quote(symbol, *, timeout=10, opener=None, now_fn=time.time):
+    """One request only, cached per symbol for CACHE_TTL_SECONDS so alert
+    paths cannot hammer Yahoo. HTTP 429 is reported, never retried here.
+    Measured 2026-12-21 19:42 UTC in-session ages: SPY 0.7s, ^GSPC ~1s,
+    ES=F 601s, ^VIX/^VIX1D ~912s -- only cash equity/index quotes are fast;
+    futures and vol indexes stay delayed and fail the 120s freshness gate."""
+    source = SOURCE if symbol == "^GSPC" else f"Yahoo {symbol} 1m spot (unverified)"
+    now = now_fn()
+    if opener is None:
+        cached = _CACHE.get(symbol)
+        if cached and now - cached[0] < CACHE_TTL_SECONDS:
+            return cached[1]
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           f"{urllib.parse.quote(symbol, safe='')}?interval=1m&range=1d")
+    request = Request(url, headers={"User-Agent": "SuhailHunter-Research/1.0",
                                     "Accept": "application/json"})
     try:
-        with opener(request, timeout=timeout) as response:
+        with (opener or urlopen)(request, timeout=timeout) as response:
             payload = json.load(response)
     except HTTPError as exc:
-        return {"source": SOURCE, "status": "PROVIDER_ERROR",
-                "http_status": exc.code, "live_verified": False,
-                "suitable_for_order": False, "usable": False}
+        result = {"source": source, "status": "PROVIDER_ERROR",
+                  "http_status": exc.code, "live_verified": False,
+                  "suitable_for_order": False, "usable": False}
     except (URLError, OSError, ValueError, TimeoutError) as exc:
-        return {"source": SOURCE, "status": "PROVIDER_ERROR",
-                "reason": type(exc).__name__, "live_verified": False,
-                "suitable_for_order": False, "usable": False}
-    return parse_spot(payload, now_fn())
+        result = {"source": source, "status": "PROVIDER_ERROR",
+                  "reason": type(exc).__name__, "live_verified": False,
+                  "suitable_for_order": False, "usable": False}
+    else:
+        result = parse_spot(payload, now_fn(), source=source)
+    if opener is None:
+        _CACHE[symbol] = (now, result)
+    return result
+
+
+def fetch_spot(**kwargs):
+    """SPX cash spot (^GSPC). See fetch_quote for rate-limit behaviour."""
+    return fetch_quote("^GSPC", **kwargs)
 
 
 if __name__ == "__main__":
@@ -73,3 +99,18 @@ if __name__ == "__main__":
     parser.add_argument("--timeout", type=float, default=10)
     args = parser.parse_args()
     print(json.dumps(fetch_spot(timeout=args.timeout), ensure_ascii=False))
+
+
+def spot_line(spot):
+    """Arabic context line for alert messages, or None when the reading is
+    not usable (stale, rate-limited, malformed): fail closed, never show a
+    stale price as current. Context only; never an order price."""
+    if not spot or not spot.get("usable"):
+        return None
+    try:
+        price = float(spot["price"])
+        age = float(spot["age_seconds"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (f"SPX الآن {price:,.2f} | المصدر: {SOURCE} | عمر القراءة {age:.0f} ثانية"
+            f" — تحقق من سعر الوسيط قبل أي قرار.")

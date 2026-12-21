@@ -27,6 +27,7 @@ MAX_SIGNAL_AGE = timedelta(minutes=2)
 SOURCE = 'Yahoo ^GSPC 5m (delayed/unverified)'
 HERE = os.path.dirname(os.path.abspath(__file__))
 from operational_gate import DailyNotificationGate
+from spx_spot import fetch_spot, spot_line
 
 
 def fetch_gspc_5m(now):
@@ -87,20 +88,21 @@ def signal(B):
     return 'wait'
 
 
-def message(x, now=None):
+def message(x, now=None, spot=None):
     rt = lambda t: t.astimezone(RIYADH).strftime('%H:%M')
     age_text = 'غير متاح' if now is None else f"{max(0, int((now-(x['t']+timedelta(minutes=5))).total_seconds()))} ثانية"
     side = 'CALL 📈' if x['d'] > 0 else 'PUT 📉'
     return '\n'.join([
         f"🎯 مسح نطاق أول 30 دقيقة + CISD — {side}",
         f"SPX: إغلاق الإشارة {x['e']:,.2f} | إلغاء مرجعي {x['stop']:,.2f} | هدف مرجعي {x['tgt']:,.2f} (2R)",
+        *([spot_line(spot)] if spot_line(spot) else []),
         f"النطاق {x['lo']:,.2f}–{x['hi']:,.2f} | شمعة {rt(x['t'])}–{rt(x['t']+timedelta(minutes=5))} الرياض | خروج قبل الإغلاق",
         f"المصدر: {SOURCE} | عمر الشمعة عند الرصد: {age_text} | تحقق من سعر الوسيط قبل أي قرار.",
         "تجريبي غير مثبت إحصائيًا؛ رصد فقط وليس أمر دخول.",
     ])
 
 
-def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_gspc_5m, gate=None, state=None):
+def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time.sleep, fetch=fetch_gspc_5m, gate=None, state=None, spot_fetcher=None):
     """GitHub Actions job: checks every 60 s from 10:00 until the day is decided or 11:40 NY. One alert at most."""
     if send is None:
         sys.path.insert(0, os.path.join(HERE, 'range_alert'))
@@ -138,7 +140,14 @@ def run_session(send=None, now_fn=lambda: datetime.now(timezone.utc), sleep=time
                                       symbol='SPX', direction='UP' if s['d'] > 0 else 'DOWN', now=now)
             if not allowed or not state.reserve(now.astimezone(NY).date().isoformat(), key, 1):
                 print('OR30_DEDUPLICATED_OR_CAPPED', s['t'].isoformat()); return 0
-            ok = send(message(s, now))
+            spot = None
+            fetcher = spot_fetcher if spot_fetcher is not None else (fetch_spot if fetch is fetch_gspc_5m else None)
+            if fetcher is not None:  # one request; stale/429 spot is omitted, never retried
+                try:
+                    spot = fetcher()
+                except Exception:  # noqa: BLE001  (context line only)
+                    spot = None
+            ok = send(message(s, now, spot))
             print('OR30_SENT' if ok else 'OR30_SEND_FAILED', json.dumps({k: (v.isoformat() if k == 't' else v) for k, v in s.items()}))
             return 1 if ok else 0
         from poll_schedule import seconds_until_boundary
