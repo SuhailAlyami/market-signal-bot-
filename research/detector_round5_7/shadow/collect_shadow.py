@@ -32,6 +32,7 @@ import h4h9  # noqa: E402
 import h4h10  # noqa: E402
 import h4h11  # noqa: E402
 import tiktok_ob  # noqa: E402
+import volume_confirm_or  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -54,6 +55,9 @@ H4H11_SUMMARY = ROOT / 'data' / 'h4h11_summary.json'
 TIKTOK_SIGNALS = ROOT / 'data' / 'tiktok_ob_signals.jsonl'
 TIKTOK_OUTCOMES = ROOT / 'data' / 'tiktok_ob_outcomes.jsonl'
 TIKTOK_SUMMARY = ROOT / 'data' / 'tiktok_ob_summary.json'
+VOLUME_SIGNALS = ROOT / 'data' / 'volume_confirm_or_signals.jsonl'
+VOLUME_OUTCOMES = ROOT / 'data' / 'volume_confirm_or_outcomes.jsonl'
+VOLUME_SUMMARY = ROOT / 'data' / 'volume_confirm_or_summary.json'
 
 NY = 'America/New_York'
 
@@ -577,6 +581,76 @@ def run_tiktok_ob(received):
     return new_signals, summary
 
 
+def fetch_hourly(sym):
+    """2y hourly bars (end-stamped) for the frozen VOLUME_CONFIRM_OR
+    candidate; delayed/research-only, never called live. The 2y span
+    matches the historical test so the 20-session SPY volume baseline
+    and 10-session warmup behave identically."""
+    url = ('https://query1.finance.yahoo.com/v8/finance/chart/'
+           + quote(sym, safe='')
+           + '?range=2y&interval=60m&includePrePost=false')
+    r = requests.get(url, timeout=30,
+                     headers={'User-Agent': 'Mozilla/5.0 (research; delayed data)'})
+    r.raise_for_status()
+    res = r.json()['chart']['result'][0]
+    q = res['indicators']['quote'][0]
+    df = pd.DataFrame({'ts': pd.to_datetime(res['timestamp'], unit='s', utc=True),
+                       'open': q['open'], 'high': q['high'],
+                       'low': q['low'], 'close': q['close'],
+                       'volume': q.get('volume')})
+    df = df.dropna(subset=['open', 'high', 'low', 'close']) \
+        .drop_duplicates('ts').set_index('ts').sort_index()
+    df.index = df.index + pd.Timedelta(minutes=60)  # bar end
+    return df
+
+
+def run_volume_confirm_or(received):
+    """Frozen VOLUME_CONFIRM_OR candidate; forward sessions only, shadow.
+
+    Rules frozen 2026-12-21 before any counted session (sessions after
+    2026-12-21), so scanning the fetched history and keeping only
+    later sessions is forward measurement, not backfill tuning. Only
+    completed bars (bar end <= received) are used, so a partial hourly
+    bar can neither create a signal nor mature an outcome. Dedupe by
+    signal_id. No orders; NOT_READY.
+    """
+    spx = fetch_hourly('^GSPC')
+    spy = fetch_hourly('SPY')
+    spx = spx[spx.index <= received]
+    spy = spy[spy.index <= received]
+    prior = read_jsonl(VOLUME_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in volume_confirm_or.detect_signals(spx, spy):
+        if sig['session_date'] <= volume_confirm_or.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(VOLUME_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(VOLUME_OUTCOMES)}
+    for sig in read_jsonl(VOLUME_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = volume_confirm_or.outcome(spx, sig)
+        if outcome:
+            append_jsonl(VOLUME_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = volume_confirm_or.summarize(read_jsonl(VOLUME_SIGNALS),
+                                          read_jsonl(VOLUME_OUTCOMES))
+    VOLUME_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    VOLUME_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                         ensure_ascii=False))
+    return new_signals, summary
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -679,6 +753,12 @@ def main():
                 run['tiktok_ob_summary'] = tiktok_summary
             except Exception as exc:  # never break the frozen candidates
                 run['tiktok_ob_error'] = type(exc).__name__
+            try:
+                volume_new, volume_summary = run_volume_confirm_or(received)
+                run['volume_confirm_or_new_signals'] = volume_new
+                run['volume_confirm_or_summary'] = volume_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['volume_confirm_or_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
