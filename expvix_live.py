@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from operational_gate import DailyNotificationGate
 from spx_spot import spot_line
 
-NY = ZoneInfo('America/New_York')
+NY, RIYADH = ZoneInfo('America/New_York'), ZoneInfo('Asia/Riyadh')
 MAX_PER_DAY = int(os.getenv('EXPVIX_MAX_PER_DAY', '3'))
 MAX_SIGNAL_AGE = timedelta(minutes=2)
 SOURCE = 'Yahoo ^GSPC/^VIX 5m (delayed/unverified)'
@@ -71,7 +71,7 @@ def message(s, now, spot=None):
         f"SPX أغلق {s['close']:.2f} شمعة 5د {x:%H:%M} نيويورك (عمر الشمعة {age} ثانية؛ المصدر: {SOURCE})",
         *([spot_line(spot)] if spot_line(spot) else []),
         f"تسارع + كسر أعلى/أدنى ساعة، وVIX عكسه ({s['vix_from']:.2f} → {s['vix_to']:.2f})",
-        f"إلغاء: عودة SPX إلى {s['invalid']:.2f}  |  مدة الفكرة: حتى {end:%H:%M} نيويورك (30 دقيقة)",
+        f"إلغاء الفكرة: عودة SPX {'تحت' if s['side'] > 0 else 'فوق'} {s['invalid']:.2f} | تنتهي {end:%H:%M} نيويورك = {end.astimezone(RIYADH):%H:%M} الرياض (30 دقيقة بعد الشمعة)",
         'تجريبي غير مثبت (الحكم عند 30 إشارة في الاختبار الأمامي). رصد فقط وليس دخولًا تنفيذيًا؛ تحقق من الوسيط. لا أسعار خيارات ولا أوامر.',
     ])
 

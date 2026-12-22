@@ -45,12 +45,13 @@ class DailyCallTests(unittest.TestCase):
 
 
 class PlanTests(unittest.TestCase):
-    def test_plan_halves_size_on_risk_days_and_flags_first_session(self):
+    def test_plan_flags_risk_days_without_size_prescription(self):
         from datetime import date
         hi = '\n'.join(D.plan_lines({'tier': 'high'}, date(2026, 11, 30)))
         lo = '\n'.join(D.plan_lines(None, date(2026, 12, 1)))
-        self.assertIn('نصف المعتاد', hi); self.assertNotIn('أول جلسة', hi)
-        self.assertIn('الحجم: المعتاد', lo); self.assertIn('أول جلسة في الشهر', lo)
+        self.assertIn('أعنف من العادة', hi); self.assertNotIn('أول جلسة', hi)
+        self.assertNotIn('الحجم', hi); self.assertNotIn('الحجم', lo)
+        self.assertIn('أول جلسة في الشهر', lo)
         self.assertIn('صفقة واحدة فقط', lo)
 
 
@@ -67,9 +68,10 @@ class GexTests(unittest.TestCase):
         self.assertIn('سالبة', line); self.assertIn('36%', line); self.assertIn('75', line)
         self.assertEqual(D.gex_line(None, 100.0), [])
         calm = D.gex_line(('2026-11-30', 3.7e9), 100.0)[0]
-        self.assertIn('مرتفعة (هدوء)', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
+        self.assertIn('مرتفعة — تهدئة عادةً', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
+        self.assertIn('من الافتتاح إلى الإغلاق', calm)
         self.assertIn('22%', D.gex_line(('2026-11-30', 2e9), 100.0)[0])
-        self.assertIn('نصف المعتاد', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
+        self.assertIn('أعنف من العادة', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
         news = D.gex_line(('2026-12-03', 2.87e9), 100.0, 'jobs')[0]
         self.assertNotIn('يوم هادئ', news); self.assertIn('يوم أخبار', news)
 
@@ -132,7 +134,7 @@ class GapCallTests(unittest.TestCase):
             Path(t, '2026-11-17.json').write_text(json.dumps(call))
             spx = {'2026-11-16': (0, 0, 0, 7416.59), '2026-11-17': (7400, 7420, 7380, 7390)}
             text = '\n'.join(E.call_lines(t, spx, '2026-11-17'))
-        self.assertIn('الانحياز هابط (60% تاريخيًا لإغلاق مقابل إغلاق أمس): ✅', text)
+        self.assertIn('الانحياز هابط (60% تاريخيًا لإغلاق مقابل إغلاق أمس، لا مقابل الافتتاح): ✅', text)
         self.assertIn('القمة ≥ 7,410 (85%): ✅ | القاع ≤ 7,388 (80%): ✅', text)
         self.assertIn('القمة ≥ 7,426 (63%): ❌ | القاع ≤ 7,372 (60%): ❌', text)
         self.assertIn('السجل (1 جلسة): الاتجاه 1/1 (القوي منه 0/0)', text)
@@ -149,6 +151,16 @@ class MessageWordingTests(unittest.TestCase):
         self.assertIn('فوق إغلاق أمس 76%', line)
         self.assertIn('أثر الفجوة', line)
         self.assertNotIn('سيصل', line)
+
+    def test_down_bias_at_51pct_open_odds_is_named_near_coin_toss(self):
+        # 2026-12-22 shape: ES -0.52%, prev close 7349.16, VIX 17 -> m ~78.7, down conf 74 but open odds 51.
+        c = D.gap_call(7349.16, 78.7, -0.0052)
+        up_o, dn_o = D.open_odds((c['anchor']-7349.16)/78.7)
+        line = D.bias_line(c, up_o, dn_o)
+        self.assertIn('إغلاق تحت الافتتاح 51% تاريخيًا', line)
+        self.assertIn('قريب من التخمين من الافتتاح', line)
+        self.assertIn('تحت إغلاق أمس 74%', line)
+        self.assertNotIn('ميزة شراء', line)
 
     def test_reach_line_both_sides_can_print(self):
         c = D.gap_call(7301.33, 80.0, 0.0044)

@@ -58,7 +58,7 @@ def vix1d_line(v):
     t = 0 if v < V1D_CUTS[0] else (1 if v < V1D_CUTS[1] else 2)
     p25, p50, med = V1D_RATES[t]
     label = ('هادئ', 'متوسط', 'مرتفع ⚡⚡')[t]
-    return [f"💥 تقلب اليوم (VIX1D {v:.1f}): {label} — تاريخيًا (2026) حركة ≥25 نقطة حتى الإغلاق في {p25}% من الجلسات، "
+    return [f"💥 تقلب اليوم (آخر قراءة VIX1D متاحة {v:.1f}، متأخرة/غير موثقة): {label} — تاريخيًا (2026) حركة ≥25 نقطة حتى الإغلاق في {p25}% من الجلسات، "
             f"و≥50 نقطة في {p50}%، والمدى المتبقي الوسيط ~{med} نقطة."]
 
 
@@ -92,11 +92,13 @@ def message(session, lv, bar_time, v1d=None, now=None, spot=None):
         f"الساعة الأولى: أعلى {lv['h1']:,.0f} | أدنى {lv['l1']:,.0f} | إغلاق 10:30 {lv['last']:,.0f}",
         *([spot_line(spot)] if spot_line(spot) else []),
         f"🔺 قمة اليوم: تتجاوز قمة الساعة الأولى {lv['h1']:,.0f} في {P_BREAK_UP}% من الجلسات تاريخيًا؛ "
-        f"وتبقى ≤ {lv['up'][0]:,.0f} في {COV_UP[0]}%، و≤ {lv['up'][1]:,.0f} في {COV_UP[1]}%.",
+        f"وتبقى ≤ {lv['up'][0]:,.0f} (+{lv['up'][0]-lv['h1']:.0f} عنها) في {COV_UP[0]}%، "
+        f"و≤ {lv['up'][1]:,.0f} (+{lv['up'][1]-lv['h1']:.0f}) في {COV_UP[1]}%.",
         f"🔻 قاع اليوم: يكسر قاع الساعة الأولى {lv['l1']:,.0f} في {P_BREAK_DN}% من الجلسات تاريخيًا؛ "
-        f"ويبقى ≥ {lv['dn'][0]:,.0f} في {COV_DN[0]}%، و≥ {lv['dn'][1]:,.0f} في {COV_DN[1]}%.",
+        f"ويبقى ≥ {lv['dn'][0]:,.0f} (−{lv['l1']-lv['dn'][0]:.0f} عنه) في {COV_DN[0]}%، "
+        f"و≥ {lv['dn'][1]:,.0f} (−{lv['l1']-lv['dn'][1]:.0f}) في {COV_DN[1]}%.",
         f"قد تُكسر القمة والقاع معًا في الجلسة نفسها؛ أحد الطرفين يبقى طرف اليوم في {P_ONE_HOLDS}% تاريخيًا.",
-        f"حركة إغلاق–10:30 ≥ {lv['big_pts']:.0f} نقطة: {tier} — حدثت في {lv['big_rate']}% تاريخيًا "
+        f"حركة مطلقة من سعر 10:30 إلى الإغلاق ≥ {lv['big_pts']:.0f} نقطة (أي اتجاه): {tier} — حدثت في {lv['big_rate']}% تاريخيًا "
         f"(مدى الساعة الأولى {lv['r1']:.2f}× الحركة المتوقعة)",
         *vix1d_line(v1d),
         "",
@@ -155,7 +157,7 @@ def record_lines(fh_dir, spx, target):
     out = []
     if target in days and target in spx:
         t = score(load(target), spx[target][1], spx[target][2], spx[target][3])
-        out.append(f"⏱️ تنبؤ الساعة الأولى: القمة المرجّحة {ok(t['up70'])} الأقصى {ok(t['up90'])} | "
+        out.append(f"⏱️ تنبؤ الساعة الأولى (✅ = بقي الطرف داخل المستوى): القمة المرجّحة {ok(t['up70'])} الأقصى {ok(t['up90'])} | "
                    f"القاع المرجّح {ok(t['dn70'])} الأقصى {ok(t['dn90'])} | حركة كبيرة بعدها: {'حدثت' if t['big'] else 'لم تحدث'}")
     n = len(hist)
     parts = []
@@ -164,7 +166,7 @@ def record_lines(fh_dir, spx, target):
         k = sum(h[key] for h in hist)
         lo, hi = wilson(k, n)
         flag = '' if n < 20 or lo*100 <= claim <= hi*100 else ' ⚠️'
-        parts.append(f"{name} {k}/{n} ({claim}%){flag}")
+        parts.append(f"{name} {k}/{n} (الموعود {claim}%){flag}")
     out.append(f"📒 سجل الساعة الأولى ({n} جلسة): " + ' | '.join(parts))
     return out
 
