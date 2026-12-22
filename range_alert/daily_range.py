@@ -209,16 +209,22 @@ def bias_line(c, up_o, dn_o):
                 f"(فجوة صغيرة، قريب من التخمين)")
     tradable = up_o if c['direction'] == 'up' else dn_o
     side = 'فوق' if c['direction'] == 'up' else 'تحت'
-    return (f"الانحياز: {c['label']} — إغلاق {side} الافتتاح {tradable}% تاريخيًا؛ "
-            f"و{side} إغلاق أمس {c['conf']}% (أثر الفجوة أساسًا، لا ميزة شراء من الافتتاح)")
+    # A directional label with near-coin-toss open odds (e.g. down at 51%) must say so in the same line,
+    # or the larger previous-close figure reads as a tradable edge it is not.
+    weak = '، قريب من التخمين من الافتتاح' if tradable <= 54 else ''
+    return (f"الانحياز: {c['label']} — إغلاق {side} الافتتاح {tradable}% تاريخيًا{weak}؛ "
+            f"و{side} إغلاق أمس {c['conf']}% (أثر الفجوة أساسًا، ليست ميزة دخول من الافتتاح)")
 
 
 def reach_line(levels):
     """High/low reach levels from the expected open. Both sides can print in the same session."""
     l1, l2 = levels
-    return (f"النطاق من الافتتاح المتوقع (تكرار تاريخي 2020–2026): "
-            f"قمة ≥ {l1['high']:,.0f} في {l1['p_high']}% من الجلسات، و≥ {l2['high']:,.0f} في {l2['p_high']}% | "
-            f"قاع ≤ {l1['low']:,.0f} في {l1['p_low']}%، و≤ {l2['low']:,.0f} في {l2['p_low']}% "
+    anchor = (l1['high']+l1['low'])/2
+    return (f"النطاق من الافتتاح المتوقع {anchor:,.0f} (تكرار تاريخي 2020–2026): "
+            f"قمة ≥ {l1['high']:,.0f} (+{l1['high']-anchor:.0f}) في {l1['p_high']}% من الجلسات، "
+            f"و≥ {l2['high']:,.0f} (+{l2['high']-anchor:.0f}) في {l2['p_high']}% | "
+            f"قاع ≤ {l1['low']:,.0f} (−{anchor-l1['low']:.0f}) في {l1['p_low']}%، "
+            f"و≤ {l2['low']:,.0f} (−{anchor-l2['low']:.0f}) في {l2['p_low']}% "
             f"— قد تتحقق القمة والقاع في الجلسة نفسها، فليستا بديلين. "
             f"إن اختلف الافتتاح الفعلي عن المتوقع تُزاح المستويات بنفس الفرق.")
 
@@ -236,7 +242,7 @@ def invalidation_line(direction, pc):
 # rates (|C-O| >= 0.75 m) on untouched 2019-2026. Adds to VIX: walk-forward AUC 0.591 -> 0.650.
 GEX_URL = 'https://squeezemetrics.com/monitor/static/DIX.csv'
 GEX_CUTS = (1.56e9, 2.71e9)
-GEX_TIERS = (('neg', 'سالبة ⚡⚡', 36), ('low', 'منخفضة ⚡', 34), ('mid', 'متوسطة', 22), ('high', 'مرتفعة (هدوء)', 15))
+GEX_TIERS = (('neg', 'سالبة ⚡⚡', 36), ('low', 'منخفضة ⚡', 34), ('mid', 'متوسطة', 22), ('high', 'مرتفعة — تهدئة عادةً', 15))
 
 
 def gex_tier(g):
@@ -296,8 +302,8 @@ def gex_line(gx, m, news=None):
     if not gx:
         return []
     key, label, rate = gex_tier(gx[1])
-    head = f"🧲 GEX الجلسة السابقة {gx[1]/1e9:+.1f} مليار ({label}): "
-    big = f"حركة إغلاق–افتتاح ≥ {0.75*m:.0f} نقطة"
+    head = f"🧲 GEX الجلسة السابقة {gx[1]/1e9:+.1f} مليار ({label}؛ يقيس حجم الحركة لا اتجاهها): "
+    big = f"حركة من الافتتاح إلى الإغلاق ≥ {0.75*m:.0f} نقطة"
     if key == 'high' and news:
         return [head + f"{big} حدثت في {rate}% من الجلسات العادية تاريخيًا (2019–2026)، لكن اليوم يوم أخبار؛ لا تعتبره هادئًا."]
     if key == 'high':
@@ -356,15 +362,15 @@ def calendar_notes(session):
 
 def plan_lines(ex, session, gex_low=False):
     """Owner (2026-11-29): one short discipline plan for the day, from what held out of sample (no new claims).
-    Size: half on explosion-risk days (moves >= the threshold are ~2x as likely, direction unknown). Entries only on the
-    first live breakout alert with its stop: one trade a day."""
+    No generic size prescription: on explosion-risk days only the fact is flagged (moves >= the threshold are
+    ~2x as likely, direction unknown). Entries only on the first live breakout alert with its stop: one trade a day."""
     high = (bool(ex) and ex.get('tier') != 'normal') or gex_low
-    size = 'نصف المعتاد (اليوم أعنف من العادة)' if high else 'المعتاد'
+    risk = 'اليوم أعنف من العادة تاريخيًا. ' if high else ''
     out = ["", "🧭 القرار:",
-           f"• الحجم: {size}. صفقة واحدة فقط: أول تنبيه اختراق، بوقفه وهدفه دون تحريك.",
+           f"• {risk}صفقة واحدة فقط إن جاء تنبيه اختراق: بمستوى إلغائه وهدفه المرجعيين دون تحريك، والتنبيه رصد لا أمر دخول.",
            "• لا تنبيه = لا صفقة."]
     if CAL.previous_session(session.isoformat()).month != session.month:
-        out.append("• أول جلسة في الشهر: صعدت في ~60% من الحالات تاريخيًا مقابل ~54% عادةً (ميزة صغيرة).")
+        out.append("• أول جلسة في الشهر: صعدت في ~60% من الحالات تاريخيًا مقابل ~54% عادةً؛ فرق صغير قريب من التخمين، لا يغيّر القرار وحده.")
     return out
 
 
@@ -398,7 +404,7 @@ def build(now=None, force=False):
         c = gap_call(spx, m, mv[0])
         up_o, dn_o = open_odds((c['anchor']-spx)/m)
         body = [bias_line(c, up_o, dn_o),
-                f"الافتتاح المتوقع: {c['anchor']:,.0f} (ES {100*mv[0]:+.2f}% منذ إغلاق أمس)",
+                f"الافتتاح المتوقع: {c['anchor']:,.0f} (تقدير من ES المتأخر، ليس سعر SPX فعليًا؛ فجوة {c['anchor']-spx:+,.0f} نقطة عن إغلاق أمس، ES {100*mv[0]:+.2f}%)",
                 reach_line(c['levels']),
                 invalidation_line(c['direction'], spx)]
         source_line = (f"البيانات: Yahoo يومي وES=F 5m متأخر/غير موثق (آخر شمعة "
@@ -429,7 +435,7 @@ def build(now=None, force=False):
             c['explosion'] = ex = explosion_risk(session, c['anchor'])
             if ex['tier'] != 'normal':   # shown only on flagged days: the model is weak otherwise (AUC 0.62)
                 body.append(f"⚡ خطر حركة قوية اليوم: {ex['label']} — حركة ≥ {ex['threshold_pts']:.0f} نقطة من الافتتاح "
-                            f"تحدث في {ex['rate']}% من مثل هذه الأيام مقابل {ex['base_rate']}% عادة")
+                            f"تحدث في {ex['rate']}% من مثل هذه الأيام مقابل {ex['base_rate']}% عادة؛ الاتجاه غير معروف، ليست إشارة دخول")
         except Exception as e:  # noqa: BLE001  (risk line is optional)
             print('EXPLOSION_RISK_FAILED', e, file=sys.stderr)
     gx = gex_prev(session)
@@ -461,7 +467,7 @@ def build(now=None, force=False):
     print('CALL_JSON ' + json.dumps(c, ensure_ascii=False))
     lines = head + body + [
         "",
-        f"إغلاق أمس {spx:,.2f} | VIX {vix:.1f} | الافتتاح {opening.astimezone(RIYADH).strftime('%H:%M')} الرياض"
+        f"إغلاق أمس {spx:,.2f} | VIX إغلاق أمس {vix:.1f} | الافتتاح {opening.astimezone(RIYADH).strftime('%H:%M')} الرياض"
         + (" ⚠️ وصل بعد الافتتاح" if late else ""),
         *calendar_notes(session),
         source_line + ("؛ GEX للجلسة السابقة من SqueezeMetrics" if gx else "")

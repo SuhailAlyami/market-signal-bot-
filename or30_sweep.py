@@ -93,10 +93,10 @@ def message(x, now=None, spot=None):
     age_text = 'غير متاح' if now is None else f"{max(0, int((now-(x['t']+timedelta(minutes=5))).total_seconds()))} ثانية"
     side = 'CALL 📈' if x['d'] > 0 else 'PUT 📉'
     return '\n'.join([
-        f"🎯 مسح نطاق أول 30 دقيقة + CISD — {side}",
+        f"🎯 مسح نطاق أول 30 دقيقة + CISD (تغيّر حالة التسليم) — {side}",
         f"SPX: إغلاق الإشارة {x['e']:,.2f} | إلغاء مرجعي {x['stop']:,.2f} | هدف مرجعي {x['tgt']:,.2f} (2R)",
         *([spot_line(spot)] if spot_line(spot) else []),
-        f"النطاق {x['lo']:,.2f}–{x['hi']:,.2f} | شمعة {rt(x['t'])}–{rt(x['t']+timedelta(minutes=5))} الرياض | خروج قبل الإغلاق",
+        f"النطاق {x['lo']:,.2f}–{x['hi']:,.2f} | شمعة {rt(x['t'])}–{rt(x['t']+timedelta(minutes=5))} الرياض | أفق الفكرة حتى إغلاق اليوم، لا أمر خروج",
         f"المصدر: {SOURCE} | عمر الشمعة عند الرصد: {age_text} | تحقق من سعر الوسيط قبل أي قرار.",
         "تجريبي غير مثبت إحصائيًا؛ رصد فقط وليس أمر دخول.",
     ])

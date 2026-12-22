@@ -118,11 +118,11 @@ def call_lines(calls_dir, spx, target):
     pc = c['prev_close']
     lines = [f"📈 نتيجة SPX — {target}",
              f"الأعلى {h:,.0f} | الأدنى {l:,.0f} | الإغلاق {close:,.0f} ({close-pc:+,.0f} عن أمس)",
-             f"الانحياز {AR[s['dir']]} ({s['conf']}% تاريخيًا لإغلاق مقابل إغلاق أمس): " + ('— بلا حكم' if s['dir_ok'] is None else ok(s['dir_ok']))]
+             f"الانحياز {AR[s['dir']]} ({s['conf']}% تاريخيًا لإغلاق مقابل إغلاق أمس، لا مقابل الافتتاح): " + ('— بلا حكم' if s['dir_ok'] is None else ok(s['dir_ok']))]
     for x in s['levels']:
         lines.append(f"القمة ≥ {x['high']:,.0f} ({x['p_high']}%): {ok(x['hit_high'])} | "
                      f"القاع ≤ {x['low']:,.0f} ({x['p_low']}%): {ok(x['hit_low'])}")
-    lines.append(f"داخل المدى {c['range'][0]:,.0f} – {c['range'][1]:,.0f}: {ok(s['in_range'])}")
+    lines.append(f"بقيت القمة والقاع داخل المدى {c['range'][0]:,.0f} – {c['range'][1]:,.0f}: {ok(s['in_range'])}")
     if c.get('trade'):
         pnl = score_trade(c, o, close)
         lines.append(f"🎯 الصفقة المشروطة: افتتاح {o:,.0f} — " +
