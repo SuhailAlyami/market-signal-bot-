@@ -34,6 +34,7 @@ import h4h11  # noqa: E402
 import tiktok_ob  # noqa: E402
 import volume_confirm_or  # noqa: E402
 import n6_turn_of_month  # noqa: E402
+import hunter3  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -62,6 +63,9 @@ VOLUME_SUMMARY = ROOT / 'data' / 'volume_confirm_or_summary.json'
 N6_SIGNALS = ROOT / 'data' / 'n6_turn_of_month_signals.jsonl'
 N6_OUTCOMES = ROOT / 'data' / 'n6_turn_of_month_outcomes.jsonl'
 N6_SUMMARY = ROOT / 'data' / 'n6_turn_of_month_summary.json'
+HUNTER3_SIGNALS = ROOT / 'data' / 'hunter3_signals.jsonl'
+HUNTER3_OUTCOMES = ROOT / 'data' / 'hunter3_outcomes.jsonl'
+HUNTER3_SUMMARY = ROOT / 'data' / 'hunter3_summary.json'
 
 NY = 'America/New_York'
 
@@ -709,6 +713,74 @@ def run_n6_turn_of_month(received):
     return new_signals, summary
 
 
+def fetch_vix_prior_close(session_dates):
+    """Prior-session VIX daily close per session date (delayed/research)."""
+    url = ('https://query1.finance.yahoo.com/v8/finance/chart/'
+           + quote('^VIX', safe='')
+           + '?range=2y&interval=1d&includePrePost=false')
+    r = requests.get(url, timeout=30,
+                     headers={'User-Agent': 'Mozilla/5.0 (research; delayed data)'})
+    r.raise_for_status()  # 429: no retry, caller records the error
+    res = r.json()['chart']['result'][0]
+    q = res['indicators']['quote'][0]
+    df = pd.DataFrame({'ts': pd.to_datetime(res['timestamp'], unit='s', utc=True),
+                       'close': q['close']}).dropna()
+    df['date'] = df['ts'].dt.tz_convert(NY).dt.date
+    daily = df.drop_duplicates('date').set_index('date').sort_index()['close']
+    return daily.reindex(pd.Index(session_dates)).shift(1)
+
+
+def run_hunter3(received):
+    """Frozen HUNTER3 candidate; forward sessions only, shadow, no orders.
+
+    Historical 66.0% (101/153) net@2 on consumed data, selection-inflated,
+    NOT proof. Sessions after 2026-12-23 only, count from zero, gate 50
+    mature trades success >=64% @2 + positive mean + stability. Only
+    completed bars (bar end <= received). NOT_READY.
+    """
+    spx = fetch_hourly('^GSPC')
+    spx = spx[spx.index <= received]
+    spy = fetch_hourly('SPY')
+    spy = spy[spy.index <= received]
+    confirmers = {}
+    for sym in hunter3.CONFIRMERS:
+        frame = fetch_hourly(sym)
+        confirmers[sym] = frame[frame.index <= received]
+    session_dates = sorted(hunter3.prepare(spx)['date'].unique())
+    vix_prior = fetch_vix_prior_close(session_dates)
+    prior = read_jsonl(HUNTER3_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in hunter3.detect_signals(spx, spy, confirmers, vix_prior):
+        if sig['session_date'] <= hunter3.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(HUNTER3_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(HUNTER3_OUTCOMES)}
+    for sig in read_jsonl(HUNTER3_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = hunter3.outcome(spx, sig)
+        if outcome:
+            append_jsonl(HUNTER3_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = hunter3.summarize(read_jsonl(HUNTER3_SIGNALS),
+                                read_jsonl(HUNTER3_OUTCOMES))
+    HUNTER3_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    HUNTER3_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                          ensure_ascii=False))
+    return new_signals, summary
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -823,6 +895,12 @@ def main():
                 run['n6_turn_of_month_summary'] = n6_summary
             except Exception as exc:  # never break the frozen candidates
                 run['n6_turn_of_month_error'] = type(exc).__name__
+            try:
+                hunter3_new, hunter3_summary = run_hunter3(received)
+                run['hunter3_new_signals'] = hunter3_new
+                run['hunter3_summary'] = hunter3_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['hunter3_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
