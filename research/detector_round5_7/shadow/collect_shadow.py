@@ -35,6 +35,7 @@ import tiktok_ob  # noqa: E402
 import volume_confirm_or  # noqa: E402
 import n6_turn_of_month  # noqa: E402
 import hunter3  # noqa: E402
+import hunter9  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -66,6 +67,9 @@ N6_SUMMARY = ROOT / 'data' / 'n6_turn_of_month_summary.json'
 HUNTER3_SIGNALS = ROOT / 'data' / 'hunter3_signals.jsonl'
 HUNTER3_OUTCOMES = ROOT / 'data' / 'hunter3_outcomes.jsonl'
 HUNTER3_SUMMARY = ROOT / 'data' / 'hunter3_summary.json'
+HUNTER9_SIGNALS = ROOT / 'data' / 'hunter9_signals.jsonl'
+HUNTER9_OUTCOMES = ROOT / 'data' / 'hunter9_outcomes.jsonl'
+HUNTER9_SUMMARY = ROOT / 'data' / 'hunter9_summary.json'
 
 NY = 'America/New_York'
 
@@ -781,6 +785,59 @@ def run_hunter3(received):
     return new_signals, summary
 
 
+
+def run_hunter9(received):
+    """Frozen HUNTER9 candidate; forward sessions only, shadow, no orders.
+
+    Historical 71.6% (58/81) net@2 on consumed data, selection-inflated,
+    NOT proof. Sessions after 2026-12-23 only, count from zero, gate 50
+    mature trades success >=64% @2 + positive mean + stability. Only
+    completed bars (bar end <= received). NOT_READY.
+    """
+    spx = fetch_hourly('^GSPC')
+    spx = spx[spx.index <= received]
+    spy = fetch_hourly('SPY')
+    spy = spy[spy.index <= received]
+    confirmers = {}
+    for sym in hunter9.CONFIRMERS:
+        frame = fetch_hourly(sym)
+        confirmers[sym] = frame[frame.index <= received]
+    session_dates = sorted(hunter9.prepare(spx)['date'].unique())
+    vix_prior = fetch_vix_prior_close(session_dates)
+    prior = read_jsonl(HUNTER9_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in hunter9.detect_signals(spx, spy, confirmers, vix_prior):
+        if sig['session_date'] <= hunter9.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(HUNTER9_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(HUNTER9_OUTCOMES)}
+    for sig in read_jsonl(HUNTER9_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = hunter9.outcome(spx, sig)
+        if outcome:
+            append_jsonl(HUNTER9_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = hunter9.summarize(read_jsonl(HUNTER9_SIGNALS),
+                                read_jsonl(HUNTER9_OUTCOMES))
+    HUNTER9_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    HUNTER9_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                          ensure_ascii=False))
+    return new_signals, summary
+
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -901,6 +958,12 @@ def main():
                 run['hunter3_summary'] = hunter3_summary
             except Exception as exc:  # never break the frozen candidates
                 run['hunter3_error'] = type(exc).__name__
+            try:
+                hunter9_new, hunter9_summary = run_hunter9(received)
+                run['hunter9_new_signals'] = hunter9_new
+                run['hunter9_summary'] = hunter9_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['hunter9_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
