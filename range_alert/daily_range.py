@@ -50,6 +50,19 @@ def last_close(symbol, before):
     return closes(symbol, before)[-1]
 
 
+def intraday_close(symbol, session_date):
+    """Last 5m close of a completed session, for when Yahoo's daily row for it is null
+    (2026-12-22: ^GSPC and ^VIX daily open/close both null, so the pre-open message
+    fail-closed as DATA_UNAVAILABLE and never sent). Fail closed if no late bar."""
+    r = yahoo_chart(symbol, 'interval=5m&range=5d')
+    rows = [(datetime.fromtimestamp(t, timezone.utc).astimezone(NY), c)
+            for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
+    day = [x for x in rows if x[0].date() == session_date]
+    if not day or (day[-1][0].hour, day[-1][0].minute) < (15, 50):
+        raise DataUnavailable(f'{symbol}: no late 5m bar on {session_date}')
+    return day[-1][1]
+
+
 def realized_vol_21(rows):
     """Annualized close-to-close volatility (%) over the last 21 completed sessions (known before the open)."""
     px = [c for _, c in rows[-22:]]
@@ -389,8 +402,16 @@ def build(now=None, force=False):
     spx_rows = closes('^GSPC', session)
     (d, spx), (dv, vix) = spx_rows[-1], last_close('^VIX', session)
     prev_session = CAL.previous_session(session.isoformat()).date()
-    if d != prev_session or dv != prev_session:
-        raise DataUnavailable(f'stale/mismatched daily closes: SPX {d}, VIX {dv}, expected {prev_session}')
+    prev_fallback = False
+    if d != prev_session:
+        spx = intraday_close('^GSPC', prev_session)
+        spx_rows = spx_rows + [(prev_session, spx)]
+        prev_fallback = True
+    if dv != prev_session:
+        vix = intraday_close('^VIX', prev_session)
+        prev_fallback = True
+    if prev_fallback:
+        print(f'PREV_CLOSE_INTRADAY_FALLBACK {prev_session} SPX {spx} VIX {vix}', file=sys.stderr)
     rv = realized_vol_21(spx_rows)
     m = spx*vix/100/math.sqrt(252)
     late = now > opening
@@ -421,6 +442,8 @@ def build(now=None, force=False):
                 f"بقاء القمة والقاع داخل {lv['min_low']:,.0f}–{lv['max_high']:,.0f}: {RANGE_RATE}% تاريخيًا",
                 "إلغاء الانحياز: لا انحياز قابل للتنفيذ دون عقود آجلة؛ القرار للتنبيه فقط."]
         source_line = "البيانات: Yahoo يومي متأخر/غير موثق، والعقود الآجلة غير متاحة"
+    if prev_fallback:
+        source_line += "؛ إغلاق أمس من آخر شمعة 5 دقائق لفراغ صف Yahoo اليومي"
     c['trade'] = trade_plan(spx, m)
     gate = None
     try:   # automatic proof gate on live sessions (promotion.py); the message works without it
