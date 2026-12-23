@@ -33,6 +33,7 @@ import h4h10  # noqa: E402
 import h4h11  # noqa: E402
 import tiktok_ob  # noqa: E402
 import volume_confirm_or  # noqa: E402
+import n6_turn_of_month  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -58,6 +59,9 @@ TIKTOK_SUMMARY = ROOT / 'data' / 'tiktok_ob_summary.json'
 VOLUME_SIGNALS = ROOT / 'data' / 'volume_confirm_or_signals.jsonl'
 VOLUME_OUTCOMES = ROOT / 'data' / 'volume_confirm_or_outcomes.jsonl'
 VOLUME_SUMMARY = ROOT / 'data' / 'volume_confirm_or_summary.json'
+N6_SIGNALS = ROOT / 'data' / 'n6_turn_of_month_signals.jsonl'
+N6_OUTCOMES = ROOT / 'data' / 'n6_turn_of_month_outcomes.jsonl'
+N6_SUMMARY = ROOT / 'data' / 'n6_turn_of_month_summary.json'
 
 NY = 'America/New_York'
 
@@ -650,6 +654,60 @@ def run_volume_confirm_or(received):
                                          ensure_ascii=False))
     return new_signals, summary
 
+def run_n6_turn_of_month(received):
+    """Frozen N6 candidate; forward sessions only, shadow, no orders.
+
+    Approved by Suhail 2026-12-23 as a forward-measurement exception
+    (historical 60.0% below his 64% condition). Sessions after
+    2026-12-23 only, count from zero, gate 50 mature trades with
+    success >=60% @2, positive mean net and stability. Only completed
+    bars (bar end <= received); a session outcome matures once its
+    last bar is complete. NOT_READY.
+    """
+    spx = fetch_hourly('^GSPC')
+    spx = spx[spx.index <= received]
+    # drop today's incomplete session: keep sessions whose last bar
+    # ended by 16:30 NY or that are before today (NY)
+    today = pd.Timestamp(received).tz_convert(NY).date()
+    sessions = n6_turn_of_month.daily_sessions(spx)
+    complete = {d for d, _o, _c in sessions if d < today}
+    if sessions and sessions[-1][0] == today:
+        last_end = max(ts for ts in spx.index if ts.date() == today)
+        if last_end.hour * 60 + last_end.minute >= 990:
+            complete.add(today)
+    spx = spx[[ts.date() in complete for ts in spx.index]]
+    prior = read_jsonl(N6_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in n6_turn_of_month.detect_signals(spx):
+        if sig['session_date'] <= n6_turn_of_month.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(N6_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(N6_OUTCOMES)}
+    for sig in read_jsonl(N6_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = n6_turn_of_month.outcome(spx, sig)
+        if outcome:
+            append_jsonl(N6_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = n6_turn_of_month.summarize(read_jsonl(N6_SIGNALS),
+                                         read_jsonl(N6_OUTCOMES))
+    N6_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    N6_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                     ensure_ascii=False))
+    return new_signals, summary
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -759,6 +817,12 @@ def main():
                 run['volume_confirm_or_summary'] = volume_summary
             except Exception as exc:  # never break the frozen candidates
                 run['volume_confirm_or_error'] = type(exc).__name__
+            try:
+                n6_new, n6_summary = run_n6_turn_of_month(received)
+                run['n6_turn_of_month_new_signals'] = n6_new
+                run['n6_turn_of_month_summary'] = n6_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['n6_turn_of_month_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
