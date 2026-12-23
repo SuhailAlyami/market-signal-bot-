@@ -36,6 +36,7 @@ import volume_confirm_or  # noqa: E402
 import n6_turn_of_month  # noqa: E402
 import hunter3  # noqa: E402
 import hunter9  # noqa: E402
+import t48_sweep_fade  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -70,6 +71,9 @@ HUNTER3_SUMMARY = ROOT / 'data' / 'hunter3_summary.json'
 HUNTER9_SIGNALS = ROOT / 'data' / 'hunter9_signals.jsonl'
 HUNTER9_OUTCOMES = ROOT / 'data' / 'hunter9_outcomes.jsonl'
 HUNTER9_SUMMARY = ROOT / 'data' / 'hunter9_summary.json'
+T48_SIGNALS = ROOT / 'data' / 't48_sweep_fade_signals.jsonl'
+T48_OUTCOMES = ROOT / 'data' / 't48_sweep_fade_outcomes.jsonl'
+T48_SUMMARY = ROOT / 'data' / 't48_sweep_fade_summary.json'
 
 NY = 'America/New_York'
 
@@ -837,6 +841,49 @@ def run_hunter9(received):
     return new_signals, summary
 
 
+def run_t48_sweep_fade(received):
+    """Frozen T48 candidate; forward sessions only, shadow, no orders.
+
+    Historical 53.6% (15/28) net@2 +9.39 on consumed data, below the
+    64% gate, NOT proof. Sessions after 2026-12-23 only, count from
+    zero, gate 50 mature trades success >=64% @2 + positive mean +
+    stability. Only completed bars (bar end <= received). NOT_READY.
+    """
+    spx = fetch_gspc_60d()
+    spx = spx[spx.index <= received]
+    prior = read_jsonl(T48_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in t48_sweep_fade.detect_signals(spx):
+        if sig['session_date'] <= t48_sweep_fade.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(T48_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(T48_OUTCOMES)}
+    for sig in read_jsonl(T48_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = t48_sweep_fade.outcome(spx, sig)
+        if outcome:
+            append_jsonl(T48_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = t48_sweep_fade.summarize(read_jsonl(T48_SIGNALS),
+                                       read_jsonl(T48_OUTCOMES))
+    T48_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    T48_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                      ensure_ascii=False))
+    return new_signals, summary
+
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -964,6 +1011,12 @@ def main():
                 run['hunter9_summary'] = hunter9_summary
             except Exception as exc:  # never break the frozen candidates
                 run['hunter9_error'] = type(exc).__name__
+            try:
+                t48_new, t48_summary = run_t48_sweep_fade(received)
+                run['t48_sweep_fade_new_signals'] = t48_new
+                run['t48_sweep_fade_summary'] = t48_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['t48_sweep_fade_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
