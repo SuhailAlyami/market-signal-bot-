@@ -38,6 +38,7 @@ import hunter3  # noqa: E402
 import hunter9  # noqa: E402
 import t48_sweep_fade  # noqa: E402
 import t51_four_fvg  # noqa: E402
+import live1_manual  # noqa: E402
 
 H2H6_SIGNALS = ROOT / 'data' / 'h2h6_signals.jsonl'
 H2H6_OUTCOMES = ROOT / 'data' / 'h2h6_outcomes.jsonl'
@@ -78,6 +79,9 @@ T48_SUMMARY = ROOT / 'data' / 't48_sweep_fade_summary.json'
 T51_SIGNALS = ROOT / 'data' / 't51_four_fvg_signals.jsonl'
 T51_OUTCOMES = ROOT / 'data' / 't51_four_fvg_outcomes.jsonl'
 T51_SUMMARY = ROOT / 'data' / 't51_four_fvg_summary.json'
+LIVE1_SIGNALS = ROOT / 'data' / 'live1_manual_signals.jsonl'
+LIVE1_OUTCOMES = ROOT / 'data' / 'live1_manual_outcomes.jsonl'
+LIVE1_SUMMARY = ROOT / 'data' / 'live1_manual_summary.json'
 
 NY = 'America/New_York'
 
@@ -932,6 +936,57 @@ def run_t51_four_fvg(received):
 
 
 
+def run_live1_manual(received):
+    """LIVE1 manual method transferred to system; forward only, shadow.
+
+    Historical 38.7% (77/199) net@2 -0.77 on consumed data: REJECT for
+    the 64% gate, NOT proof. Alert every collector run (5 min in
+    session) only on a clean opportunity, in Suhail's format inside
+    wallet 487 USD, requesting his chain; no signal = no alert = no
+    entry. Sessions after 2026-12-24 only, count from zero, gate 50
+    mature trades success >=64% @2 + positive mean + stability.
+    Only completed bars (bar end <= received). NOT_READY, no orders.
+    Frozen candidates untouched.
+    """
+    spx = fetch_gspc_60d()
+    spx = spx[spx.index <= received]
+    prior = read_jsonl(LIVE1_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in live1_manual.detect_signals(spx):
+        if sig['session_date'] <= live1_manual.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        age = float((received - pd.Timestamp(sig['decision_ts'])
+                     ).total_seconds())
+        row = {**sig, 'received_at': received.isoformat(),
+               'spot_age_seconds': age,
+               'alert_ar': live1_manual.alert_format(sig, age),
+               'source': 'Yahoo ^GSPC chart API, spot age recorded',
+               'live': age <= 120}
+        append_jsonl(LIVE1_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(LIVE1_OUTCOMES)}
+    for sig in read_jsonl(LIVE1_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = live1_manual.outcome(spx, sig)
+        if outcome:
+            append_jsonl(LIVE1_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = live1_manual.summarize(read_jsonl(LIVE1_SIGNALS),
+                                     read_jsonl(LIVE1_OUTCOMES))
+    LIVE1_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    LIVE1_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                        ensure_ascii=False))
+    return new_signals, summary
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--session-only', action='store_true', help='skip outside Mon-Fri 09:55-15:45 New York')
@@ -1070,6 +1125,12 @@ def main():
                 run['t51_four_fvg_summary'] = t51_summary
             except Exception as exc:  # never break the frozen candidates
                 run['t51_four_fvg_error'] = type(exc).__name__
+            try:
+                live1_new, live1_summary = run_live1_manual(received)
+                run['live1_manual_new_signals'] = live1_new
+                run['live1_manual_summary'] = live1_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['live1_manual_error'] = type(exc).__name__
     run['summary'] = summarize()
     append_jsonl(RUNS, run)
     print(json.dumps({'status':'ok','ny_time':str(ny_now),'raw_dir':str(outdir),
