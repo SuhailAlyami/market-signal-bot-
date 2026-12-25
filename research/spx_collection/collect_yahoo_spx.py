@@ -282,20 +282,26 @@ def load_known_gaps(path=KNOWN_GAPS_FILE):
         return {}
 
 
-def verify_breadth(store, known_gaps=None):
+def verify_breadth(store, known_gaps=None, today=None):
     """Per-symbol calendar audit plus synchronization: a day is usable only if every symbol has its complete grid.
     Gaps listed in known_gaps.json are reported under 'known_gaps' and excluded from synchronized_days, but no longer
-    fail the audit; any other missing session still does."""
+    fail the audit. A gap on a session still inside Yahoo's 5-day refetch window (the last 7 calendar days) is
+    reported under 'pending_recent' and does not fail either: early-close sessions repeatedly arrive with the last
+    bars of some symbols missing (2026-11-27, 2026-12-24: BRK-B/JPM) and a later scheduled run may still complete
+    them. Once the window passes, the same gap fails visibly until it is documented in known_gaps.json."""
     known = load_known_gaps() if known_gaps is None else known_gaps
     days = sorted({d for s in store.values() for d in s})
     if not days:
         return {'ok': False, 'problems': ['empty_store'], 'synchronized_days': []}
-    sync, missing, documented, problems = [], [], [], {}
+    today = today or utcnow().astimezone(NY).date()
+    pending_since = (today - timedelta(days=7)).isoformat()
+    sync, missing, documented, pending, problems = [], [], [], [], {}
     for symbol in BREADTH_SYMBOLS:
         rep_ = verify(store.get(symbol, {}), days[0], days[-1]) if store.get(symbol) else {'ok': False, 'problems': ['no_data']}
         if not rep_['ok']:
             left = [p for p in rep_['problems'] if not (isinstance(p, dict) and p.get('problem') == 'session_missing_from_store'
-                                                        and symbol in known.get(p.get('day'), {}).get('symbols', []))]
+                                                        and (symbol in known.get(p.get('day'), {}).get('symbols', [])
+                                                             or p.get('day', '') >= pending_since))]
             if left:
                 problems[symbol] = left
     for ts in CAL.sessions_in_range(days[0], days[-1]):
@@ -305,10 +311,13 @@ def verify_breadth(store, known_gaps=None):
             sync.append(d)
         elif set(lack) <= set(known.get(d, {}).get('symbols', [])):
             documented.append({'day': d, 'symbols': lack, 'reason': known[d].get('reason', '')})
+        elif d >= pending_since:
+            pending.append({'day': d, 'symbols': lack})
         else:
             missing.append({'day': d, 'symbols': lack})
     return {'ok': not problems and not missing, 'range': [days[0], days[-1]], 'synchronized_days': sync,
-            'missing': missing, 'known_gaps': documented, 'per_symbol_problems': problems}
+            'missing': missing, 'known_gaps': documented, 'pending_recent': pending,
+            'per_symbol_problems': problems}
 
 
 def collect_breadth(host, rng, pause=1.0):
