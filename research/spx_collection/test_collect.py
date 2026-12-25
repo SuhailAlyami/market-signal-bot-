@@ -238,6 +238,20 @@ class BreadthCollectionTests(unittest.TestCase):
             other = {'2026-11-06': {'symbols': ['TSLA'], 'reason': 'wrong symbol'}}
             self.assertFalse(c.verify_breadth(store, known_gaps=other)['ok'])
 
+    def test_recent_gap_pending_inside_refetch_window_then_fails(self):
+        # 2026-12-24 early close: BRK-B/JPM arrived without the last bars; while Yahoo's 5-day
+        # window can still complete them the audit reports pending_recent instead of failing,
+        # and the day stays out of synchronized_days. After the window it fails visibly.
+        from datetime import date
+        with tempfile.TemporaryDirectory() as d:
+            c.run_breadth(self.fetched(drop={'JPM': {('2026-11-06', 50)}}), Path(d))
+            store = json.loads((Path(d)/'breadth5m/bars5m.json').read_text())
+            cov = c.verify_breadth(store, known_gaps={}, today=date(2026, 11, 7))
+            self.assertTrue(cov['ok'])
+            self.assertEqual(cov['pending_recent'], [{'day': '2026-11-06', 'symbols': ['JPM']}])
+            self.assertEqual(cov['synchronized_days'], ['2026-11-05'])
+            self.assertFalse(c.verify_breadth(store, known_gaps={}, today=date(2026, 11, 20))['ok'])
+
     def test_fetch_failure_recorded_and_reported(self):
         with tempfile.TemporaryDirectory() as d:
             r = c.run_breadth(self.fetched(fail='TSLA'), Path(d))
