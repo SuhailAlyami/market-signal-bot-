@@ -36,6 +36,7 @@ import volume_confirm_or  # noqa: E402
 import n6_turn_of_month  # noqa: E402
 import hunter3  # noqa: E402
 import hunter9  # noqa: E402
+import c41  # noqa: E402
 import t48_sweep_fade  # noqa: E402
 import t51_four_fvg  # noqa: E402
 import live1_manual  # noqa: E402
@@ -73,6 +74,9 @@ HUNTER3_SUMMARY = ROOT / 'data' / 'hunter3_summary.json'
 HUNTER9_SIGNALS = ROOT / 'data' / 'hunter9_signals.jsonl'
 HUNTER9_OUTCOMES = ROOT / 'data' / 'hunter9_outcomes.jsonl'
 HUNTER9_SUMMARY = ROOT / 'data' / 'hunter9_summary.json'
+C41_SIGNALS = ROOT / 'data' / 'c41_signals.jsonl'
+C41_OUTCOMES = ROOT / 'data' / 'c41_outcomes.jsonl'
+C41_SUMMARY = ROOT / 'data' / 'c41_summary.json'
 T48_SIGNALS = ROOT / 'data' / 't48_sweep_fade_signals.jsonl'
 T48_OUTCOMES = ROOT / 'data' / 't48_sweep_fade_outcomes.jsonl'
 T48_SUMMARY = ROOT / 'data' / 't48_sweep_fade_summary.json'
@@ -849,6 +853,57 @@ def run_hunter9(received):
     return new_signals, summary
 
 
+def run_c41(received):
+    """Frozen C4.1 composite candidate; forward sessions only, shadow, no orders.
+
+    Historical 73.0% (65/89) net@2 +8.11 on consumed data, selection-inflated,
+    NOT proof. Sessions after 2026-12-29 only, count from zero, gate 50
+    mature trades success >=64% @2 + positive mean + stability. Only
+    completed bars (bar end <= received). NOT_READY.
+    """
+    spx = fetch_hourly('^GSPC')
+    spx = spx[spx.index <= received]
+    spy = fetch_hourly('SPY')
+    spy = spy[spy.index <= received]
+    confirmers = {}
+    for sym in c41.CONFIRMERS:
+        frame = fetch_hourly(sym)
+        confirmers[sym] = frame[frame.index <= received]
+    session_dates = sorted(c41.prepare(spx)['date'].unique())
+    vix_prior = fetch_vix_prior_close(session_dates)
+    prior = read_jsonl(C41_SIGNALS)
+    known = {p['signal_id'] for p in prior}
+    new_signals = []
+    for sig in c41.detect_signals(spx, spy, confirmers, vix_prior):
+        if sig['session_date'] <= c41.COUNT_FROM_SESSION_AFTER:
+            continue
+        if sig['signal_id'] in known:
+            continue
+        row = {**sig, 'received_at': received.isoformat(),
+               'source': 'Yahoo chart API delayed/research-only',
+               'live': False}
+        append_jsonl(C41_SIGNALS, row)
+        new_signals.append(row)
+    done = {o['signal_id'] for o in read_jsonl(C41_OUTCOMES)}
+    for sig in read_jsonl(C41_SIGNALS):
+        if sig['signal_id'] in done:
+            continue
+        outcome = c41.outcome(spx, sig)
+        if outcome:
+            append_jsonl(C41_OUTCOMES, {
+                'signal_id': sig['signal_id'],
+                'session_date': sig['session_date'], 'side': sig['side'],
+                **outcome, 'evaluated_at': now().isoformat(),
+                'source': 'Yahoo chart API delayed/research-only',
+                'orders_enabled': False})
+    summary = c41.summarize(read_jsonl(C41_SIGNALS),
+                                read_jsonl(C41_OUTCOMES))
+    C41_SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    C41_SUMMARY.write_text(json.dumps(summary, indent=2,
+                                          ensure_ascii=False))
+    return new_signals, summary
+
+
 def run_t48_sweep_fade(received):
     """Frozen T48 candidate; forward sessions only, shadow, no orders.
 
@@ -942,7 +997,7 @@ def run_live1_manual(received):
     Historical 38.7% (77/199) net@2 -0.77 on consumed data: REJECT for
     the 64% gate, NOT proof. Alert every collector run (5 min in
     session) only on a clean opportunity, in Suhail's format inside
-    wallet 487 USD, requesting his chain; no signal = no alert = no
+    wallet 172 USD, requesting his chain; no signal = no alert = no
     entry. Sessions after 2026-12-24 only, count from zero, gate 50
     mature trades success >=64% @2 + positive mean + stability.
     Only completed bars (bar end <= received). NOT_READY, no orders.
@@ -1113,6 +1168,12 @@ def main():
                 run['hunter9_summary'] = hunter9_summary
             except Exception as exc:  # never break the frozen candidates
                 run['hunter9_error'] = type(exc).__name__
+            try:
+                c41_new, c41_summary = run_c41(received)
+                run['c41_new_signals'] = c41_new
+                run['c41_summary'] = c41_summary
+            except Exception as exc:  # never break the frozen candidates
+                run['c41_error'] = type(exc).__name__
             try:
                 t48_new, t48_summary = run_t48_sweep_fade(received)
                 run['t48_sweep_fade_new_signals'] = t48_new
