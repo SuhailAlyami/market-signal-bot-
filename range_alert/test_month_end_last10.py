@@ -35,6 +35,7 @@ class MonthEndTests(unittest.TestCase):
         self.assertEqual((x.hour, x.minute), (15, 48))
         self.assertIn('صعود', sent[0]); self.assertIn('CALL', sent[0]); self.assertIn('-3.69%', sent[0])
         self.assertIn('7,305 (+5 نقطة): 86%', sent[0]); self.assertIn('7,320 (+20 نقطة): 24%', sent[0])
+        self.assertIn('مقاسة تاريخيًا من سعر 15:50', sent[0])   # targets are not from the 15:48 reading
 
     def test_down_call_has_lower_targets(self):
         t = [ny('2026-11-30', 15, 0)]

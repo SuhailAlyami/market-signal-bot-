@@ -197,10 +197,18 @@ def es_move(session, now):
     Returns (fraction, bar time) or None if unavailable or completed-bar age > 20 min."""
     prev = CAL.previous_session(session.isoformat())
     ref_t = CAL.session_close(prev).to_pydatetime() - timedelta(minutes=5)
-    r = yahoo_chart('ES=F', 'interval=5m&range=5d&includePrePost=true', tries=2)
-    bars = [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(r['timestamp'], r['indicators']['quote'][0]['close']) if c]
+    # range=1mo, not 5d: Yahoo returns meta with NO timestamp/candles for =F symbols at range=5d
+    # (verified live 2027-01-01; same defect fixed in collect_shadow.py on 2026-12-31). At 5d this
+    # silently fell back to the 54% always-up base call on 2026-12-31 while ES was -0.39% pre-open
+    # (gap bucket: down 74%) and SPX closed -65.8. Do not shorten the range.
+    r = yahoo_chart('ES=F', 'interval=5m&range=1mo&includePrePost=true', tries=2)
+    bars = [(datetime.fromtimestamp(t, timezone.utc), c)
+            for t, c in zip(r.get('timestamp') or [], r['indicators']['quote'][0]['close']) if c]
     ref = [c for t, c in bars if t <= ref_t]
-    last = [(t, c) for t, c in bars if t <= now]
+    # Completed bars only (timestamp labels bar START): taking t <= now grabs the still-forming bar,
+    # whose age now-(t+5m) is negative, so a FRESH feed always returned None and only a 5-25 min
+    # delayed one worked. Same completed-bar rule as month_end_last10.live_price.
+    last = [(t, c) for t, c in bars if t + timedelta(minutes=5) <= now]
     if not ref or not last or not timedelta(0) <= now - (last[-1][0] + timedelta(minutes=5)) <= timedelta(minutes=20) or last[-1][0] <= ref_t:
         return None
     return last[-1][1]/ref[-1]-1, last[-1][0]
@@ -316,7 +324,9 @@ def gex_line(gx, m, news=None):
         return []
     key, label, rate = gex_tier(gx[1])
     head = f"🧲 GEX الجلسة السابقة {gx[1]/1e9:+.1f} مليار ({label}؛ يقيس حجم الحركة لا اتجاهها): "
-    big = f"حركة من الافتتاح إلى الإغلاق ≥ {0.75*m:.0f} نقطة"
+    # Definition is |close-open| >= 0.75m, NOT the intraday excursion: on 2026-12-31 the range was
+    # 104.7 pts (open->low 96.4) yet |close-open| was 48.8 < 58, so the old wording read as refuted.
+    big = f"إغلاق بعيد عن الافتتاح ≥ {0.75*m:.0f} نقطة (لا أقصى حركة داخل اليوم)"
     if key == 'high' and news:
         return [head + f"{big} حدثت في {rate}% من الجلسات العادية تاريخيًا (2019–2026)، لكن اليوم يوم أخبار؛ لا تعتبره هادئًا."]
     if key == 'high':
@@ -436,7 +446,9 @@ def build(now=None, force=False):
         c = {'method': 'base', 'anchor': spx, 'direction': 'up', 'conf': UP_RATE,
              'levels': [{'k': None, 'high': lv['high'], 'low': lv['low'], 'p_high': HIT_HIGH, 'p_low': HIT_LOW}],
              'range': [lv['min_low'], lv['max_high']]}
-        body = [f"الانحياز الأساسي: صاعد 📈 تاريخيًا {UP_RATE}% إغلاق فوق أمس (معدل أساس، لا إشارة) — العقود الآجلة غير متاحة",
+        # Wording only (scored call/count unchanged): 54% is the unconditional base rate, not a call
+        # for today. On 2026-12-31 it printed as "صاعد" while the (unfetched) futures gap said down.
+        body = [f"الاتجاه: غير معروف — العقود الآجلة غير متاحة؛ {UP_RATE}% مجرد معدل تاريخي للصعود، ليست إشارة اليوم",
                 f"النطاق من إغلاق أمس (تكرار تاريخي): قمة ≥ {lv['high']:,.0f} في {HIT_HIGH}% من الجلسات | "
                 f"قاع ≤ {lv['low']:,.0f} في {HIT_LOW}% — قد يتحققان في الجلسة نفسها، فليستا بديلين.",
                 f"بقاء القمة والقاع داخل {lv['min_low']:,.0f}–{lv['max_high']:,.0f}: {RANGE_RATE}% تاريخيًا",

@@ -69,7 +69,7 @@ class GexTests(unittest.TestCase):
         self.assertEqual(D.gex_line(None, 100.0), [])
         calm = D.gex_line(('2026-11-30', 3.7e9), 100.0)[0]
         self.assertIn('مرتفعة — تهدئة عادةً', calm); self.assertIn('15%', calm); self.assertNotIn('مقابل 15%', calm)
-        self.assertIn('من الافتتاح إلى الإغلاق', calm)
+        self.assertIn('إغلاق بعيد عن الافتتاح ≥ 75 نقطة (لا أقصى حركة داخل اليوم)', calm)
         self.assertIn('22%', D.gex_line(('2026-11-30', 2e9), 100.0)[0])
         self.assertIn('أعنف من العادة', '\n'.join(D.plan_lines(None, date(2026, 12, 2), gex_low=True)))
         news = D.gex_line(('2026-12-03', 2.87e9), 100.0, 'jobs')[0]
@@ -125,6 +125,33 @@ class GapCallTests(unittest.TestCase):
             def read(self): return body
         with mock.patch('urllib.request.urlopen', return_value=R()):
             self.assertIsNone(D.es_move(date(2026, 11, 17), datetime(2026, 11, 17, 13, 41, tzinfo=timezone.utc)))
+
+    def test_es_move_uses_1mo_range_and_reads_gap(self):
+        # 2026-12-31 audit: range=5d returns meta without timestamp for ES=F, so the pre-open call
+        # fell back to always-up 54% while ES was -0.39% (down bucket 74%). Pin range=1mo.
+        from datetime import date, datetime, timezone
+        from unittest import mock
+        ref = int(datetime(2026, 12, 30, 15, 55, tzinfo=D.NY).timestamp())
+        last = int(datetime(2026, 12, 31, 8, 25, tzinfo=D.NY).timestamp())
+        forming = int(datetime(2026, 12, 31, 8, 40, tzinfo=D.NY).timestamp())  # still-forming: must be ignored
+        payload = {'timestamp': [ref, last, forming],
+                   'indicators': {'quote': [{'close': [7385.75, 7356.75, 9999.0]}]}}
+        seen = {}
+        def fake(symbol, query, tries=4, sleep=None):
+            seen['query'] = query
+            return payload
+        with mock.patch.object(D, 'yahoo_chart', fake):
+            move, bar = D.es_move(date(2026, 12, 31),
+                                  datetime(2026, 12, 31, 8, 40, tzinfo=D.NY).astimezone(timezone.utc))
+        self.assertIn('range=1mo', seen['query'])
+        self.assertAlmostEqual(move, 7356.75/7385.75-1, places=9)
+        self.assertEqual(D.gap_direction(-0.37)[0], 'down')
+
+    def test_gex_line_defines_close_vs_open(self):
+        line = D.gex_line(('2026-12-30', 2.5e9), 77.68)[0]
+        self.assertIn('إغلاق بعيد عن الافتتاح ≥ 58 نقطة', line)
+        self.assertIn('لا أقصى حركة داخل اليوم', line)
+        self.assertIn('22%', line)
 
     def test_stored_call_is_scored_and_summarised(self):
         call = {'session': '2026-11-17', 'prev_close': 7416.59, 'direction': 'down', 'conf': 60, 'method': 'gap',
